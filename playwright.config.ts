@@ -27,9 +27,9 @@ export default defineConfig({
      * it against `vite preview`, where the dev-only fixture route 404s — and a spec that finds no
      * fixture is a spec that measures nothing while still reporting a pass.
      *
-     * `**\/*.test.ts` is a pure Vitest sibling of a support module, not a browser spec.
+     * `**\/*.test.{ts,tsx}` is a pure Vitest sibling of a support module, not a browser spec.
      */
-    testIgnore: ['dev/**', '**/*.test.ts'],
+    testIgnore: ['dev/**', '**/*.test.{ts,tsx}'],
     fullyParallel: true,
     forbidOnly: usePreview,
     // Retries belong to the remote runner only: a retry on the local gate turns a

@@ -11,6 +11,9 @@
 // Both configs read `process.env` at import time, so each case re-imports them under its own
 // environment. `@vitest-environment node` avoids jsdom, under which importing `@playwright/test`
 // stalls on a synchronous XHR that the repo's MSW setup intercepts.
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const CONFIGS = [
@@ -76,4 +79,36 @@ describe.each(CONFIGS)('%s', (_file, load) => {
             expect(server.env?.VITE_ENABLE_MSW, `dev server \`${server.command}\``).toBe('false');
         }
     });
+});
+
+// A Vitest sibling of a support module is not a browser spec, whichever script suffix it carries:
+// Playwright's default `testMatch` takes `.test.ts` and `.test.tsx` alike, so each config's
+// `testIgnore` has to name both. The check runs the matcher Playwright itself builds from the
+// patterns (`playwright/lib/util` has no types, hence `require`), against absolute paths as
+// Playwright passes them.
+const { createFileMatcher } = createRequire(import.meta.url)('playwright/lib/util') as {
+    createFileMatcher: (patterns: unknown) => (file: string) => boolean;
+};
+const e2e = (file: string) => resolve(import.meta.dirname, '..', file);
+
+describe.each(CONFIGS)('%s test ignore', (configFile, load) => {
+    it.each(['support/x.test.ts', 'support/x.test.tsx'])(
+        'ignores the unit test %s',
+        async (file) => {
+            const { testIgnore } = (await load()).default;
+
+            expect(createFileMatcher(testIgnore)(e2e(file))).toBe(true);
+        }
+    );
+
+    it.each(['smoke.spec.ts', 'dev/content-stress.spec.ts'])(
+        'keeps the spec %s a candidate',
+        async (file) => {
+            const { testIgnore } = (await load()).default;
+            const ignored = createFileMatcher(testIgnore)(e2e(file));
+
+            // `dev/**` belongs to the dev config, so the gate config skips that one on purpose.
+            expect(ignored).toBe(file.startsWith('dev/') && configFile === 'playwright.config.ts');
+        }
+    );
 });
