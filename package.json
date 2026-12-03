@@ -93,7 +93,7 @@
         "@stryker-mutator/vitest-runner": "^10.1.1",
         "@tailwindcss/vite": "^4.3.5",
         "@tanstack/eslint-plugin-query": "^5.108.0",
-        "@testing-library/jest-dom": "^7.0.0",
+        "@testing-library/jest-dom": "^8.0.0",
         "@testing-library/react": "^16.3.2",
         "@testing-library/user-event": "^14.6.13",
         "@types/node": "^24.19.2",
