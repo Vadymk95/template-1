@@ -26,15 +26,15 @@
         },
         "commit": {
             "title": "Commit",
-            "text": "The pre-commit hook owns it: staged autofix, the TDD sibling gate, the repo-wide cheap checks, the docs check when docs are staged."
+            "text": "The pre-commit hook owns it: staged autofix, the TDD sibling gate, the docs check when docs are staged."
         },
         "push": {
             "title": "Push",
-            "text": "The pre-push hook runs the gate once, phase-aware: before the first deploy it skips the heavy stages out loud; after it, the full chain."
+            "text": "The pre-push hook runs the gate once, phase-aware: before the first deploy it skips the heavy stages out loud; after it, the whole gate on every browser engine."
         },
         "ci": {
             "title": "CI",
-            "text": "The same chain, phase-blind, plus what only CI can do: security scans, the dev smoke, the cross-browser run, the weekly mutation score."
+            "text": "One short job on a pull request: a clean build, the bundle budget and the secret scan. The full chain runs for Dependabot only; the weekly scans and the mutation score stay scheduled."
         }
     },
     "agents": {

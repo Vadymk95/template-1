@@ -8,6 +8,7 @@ log. Each entry has one row in the index below and holds at most 30 lines after 
 
 | Entry                                                              | Date    | Status         |
 | ------------------------------------------------------------------ | ------- | -------------- |
+| Solo CI: one build job on a pull request, the push is the whole gate | 2026-12 | in force       |
 | The harness and its tests live in gatelaw, and a sync copies them | 2026-11 | in force       |
 | The process rules, the role column and the engines floor come from gatelaw | 2026-11 | in force       |
 | The report lists the last pushes and a guard keeps the moments map whole | 2026-11 | in force       |
@@ -15,9 +16,8 @@ log. Each entry has one row in the index below and holds at most 30 lines after 
 | The push runs its steps through one runner that names the red one | 2026-11 | in force       |
 | A log keeps four coverage totals and a command's first and last lines | 2026-11 | in force       |
 | A script reads a child's whole output and a full phase says its caches | 2026-11 | in force   |
-| Mutation on the lines a pull request changed is informational      | 2026-11 | in force       |
+| Mutation on the lines you changed is a local command               | 2026-11 | in force       |
 | Stryker runs the suite in the `forks` pool, as `vitest run` does   | 2026-11 | in force       |
-| Cross-browser runs in the Playwright image                         | 2026-11 | in force       |
 | A browser subscription started in an effect is released            | 2026-11 | in force       |
 | Gate checks refuse a value they cannot judge                       | 2026-11 | in force       |
 | The probe stops its server, and the group a killed probe left      | 2026-10 | in force       |
@@ -66,6 +66,31 @@ log. Each entry has one row in the index below and holds at most 30 lines after 
 | Component pattern: arrow function plus `FunctionComponent`         | 2026-04 | in force       |
 | Build stack: Tailwind v4, Vite 8 with Rolldown, `plugin-react` v6  | 2026-03 | in force       |
 | No FSD; Zustand for client state, TanStack Query for server state  | 2026-03 | in force       |
+
+## [2026-12] Solo CI: one build job on a pull request, the push is the whole gate
+
+**Status:** in force. The law is the CI bullet of `AGENTS.md` § the gate. **Evidence:** `.github/workflows/ci.yml`, `scripts/ci-workflow.test.mjs`.
+
+**Context:** one person with agents on a Free plan. A pull request ran four jobs for 7 to 8 billed minutes (the last five
+green runs, 2026-12-17) and, with Security, Gate integrity and the mutation job, 14 to 16 in all, to repeat what the
+author's push had proven. The same numbers on a push: 46 s median at phase 0 (n=38, November), unchanged by this entry.
+
+**Decision:** `ci.yml` runs on a pull request into the default branch and on nothing else. `build` (clean install from the
+lock file, the production build, the bundle budget, gitleaks over the whole history) runs for every pull request that is not
+Dependabot's; `verify` (the CI gate chain) runs for Dependabot's only, which never passes a push. From phase 1 the push
+runs the whole gate on three engines with a worker cap on each browser stage. There is no release automation, Dependabot runs
+monthly with two npm pull requests at most, and the scheduled scans stay. The ruleset requires the three checks in
+`.github/ruleset.json`; a path-filtered job reports nothing on other pull requests, so it is never required.
+
+**Consequences:**
+
+- The two jobs read the pull request author with opposite operators, so exactly one of them runs, also when a
+  person pushes onto a Dependabot branch. A skipped required job reports success, so no other job may carry a
+  condition. `scripts/ci-workflow.test.mjs` pins both.
+- At phase 0 `build` is the only production build check before the first deploy: nothing else builds a pull request.
+- The commit hook no longer runs the repo-wide oxlint, formatting and type pass (6.0 s warm, measured): the push runs them.
+- The first `build` run on a real pull request sets the new billed-minute figure; the old one is 7 to 8 for `ci.yml` alone.
+- Revisit when a defect the dropped jobs would have caught reaches the default branch.
 
 ## [2026-11] The harness and its tests live in gatelaw, and a sync copies them
 
@@ -192,29 +217,27 @@ reliably for untyped rules -- and even then, not always", https://typescript-esl
 Measured 2026-11-19, median of 3 runs per mode on the maintainer's Mac, one file changed: 3.8 s cached, 11.0 s
 uncached. `fix`, the staged pass and `lint-changed` keep their cache.
 
-## [2026-11] Mutation on the lines a pull request changed is informational
+## [2026-11] Mutation on the lines you changed is a local command
 
-**Status:** in force. **Evidence:** `scripts/mutation-changed.mjs`, `scripts/mutation-changed.test.mjs`, `.github/workflows/mutation-changed.yml`.
+**Status:** in force. **Evidence:** `scripts/mutation-changed.mjs`, `scripts/mutation-changed.test.mjs`.
 
 **Context:** test strength was measured once a week over the whole scope (about 12 minutes, 720 mutants) and by the
-mutations a reviewer makes by hand. Coverage says a line runs under a test; nothing per pull request said a test would
-catch a wrong line. A later round wants to ask for a test file only where a script finds logic, which is safe only when
-weak tests are visible per change.
+mutations a reviewer makes by hand. Coverage says a line runs under a test; nothing per change said a test would
+catch a wrong line. A pull request job ran Stryker on the changed lines until 2026-12-17; in its last 16 runs it
+mutated nothing (every one ended at "Nothing in the mutation scope changed"; one never started), so it cost a
+runner start per pull request for no list.
 
-**Decision:** `mutation-changed.yml` runs Stryker on the lines the pull request changed and lists every surviving or
-uncovered mutant in the job summary. It never fails on the score and is not a required check. The same script runs
-locally as `npm run test:mutation:changed`. The weekly `mutation.yml` and `stryker.config.json` stay as they are.
+**Decision:** `npm run test:mutation:changed` runs Stryker on the lines a change touched and lists every surviving or
+uncovered mutant (`-- --pick` lists what would be mutated). No workflow runs it. The weekly `mutation.yml` and
+`stryker.config.json` stay as they are.
 
 **Consequences:**
 
 - Stryker gets only the changed lines, in the scope of `stryker.config.json` (a `--mutate` on its command line would
   replace that list, so the script applies it), with no incremental file and no break threshold. A mutant counts only
   when it lies entirely inside a changed range, so a block-removal mutant larger than the edit is not tried.
-- Above 20 files or 800 changed lines, or past 25 minutes, the check prints a notice and exits 0: the weekly run covers it.
-- It could gate later, as a separate decision, when over 10 pull requests that mutate something the median run is at
-  most 10 minutes and at most half of the survivors are equivalent (no test would catch them).
-- It is deleted, with no replacement, when the median run is above 15 minutes or more than 70% of the survivors are
-  equivalent.
+- Above 20 files or 800 changed lines, or past 25 minutes, the command prints a notice and exits 0: the weekly run
+  covers it.
 
 ## [2026-11] Stryker runs the suite in the `forks` pool, as `vitest run` does
 
@@ -236,38 +259,6 @@ file's imports the same way. `scripts/mutation-scope.test.mjs` fails when the po
 `vitest run` collected that copy because its `include` is a wildcard; here every `include` pattern starts at the repo
 root, and probe files under a stale sandbox were not collected, so no `exclude` was added. A second case in the same
 test file fails when an `include` pattern starts with `**`, the form that would reach the copy.
-
-## [2026-11] Cross-browser runs in the Playwright image
-
-**Status:** in force. **Evidence:** `.github/workflows/ci.yml`, `scripts/ci-cross-browser-image.test.mjs`.
-
-**Context:** `playwright install-deps` on the runner's apt stalled: 12 of 152 steps took over 150 s or went red, on 3
-of 13 days from 2026-10-16 to 2026-11-10. A loop of three tries could not outlast a slow mirror, and one master run
-went red after 9 minutes.
-
-**Decision:** the `cross-browser` job runs in `mcr.microsoft.com/playwright:v<version>-resolute`, which ships the
-browsers and the libraries they link against, so the job installs nothing from apt. The `playwright-image` job reads
-`<version>` from `package-lock.json`.
-
-**Consequences:**
-
-- One source for the version: the npm update that moves `@playwright/test` moves the image. Dependabot does not bump a
-  tag inside a workflow file, so a literal tag would lag every update.
-- `cross-browser` needs `playwright-image` and runs on `if: ${{ !cancelled() }}`. A job skipped because a job it needs
-  failed reports success, and `cross-browser` is a required check; run instead, an empty version fails container setup.
-- `-resolute` is Ubuntu 26.04, the release of `ubuntu-latest` when the job moved, so the per-release Firefox and WebKit
-  builds and the font packages stayed the same. `--user 1001` is the runner's uid, Playwright's documented setting.
-- Node still comes from setup-node (24.x); the image's own Node is not relied on.
-- A version with no published image fails at container setup, red, naming the tag.
-- The app bundles Inter at build time and `vite-plugin-webfont-dl` (`vite.config.ts`) serves it on the dev server too,
-  so Latin text renders in Inter on every engine wherever the job runs. Only glyphs Inter lacks, and text drawn before
-  Inter loads, use the machine's fallback font: in the image that is WenQuanYi Zen Hei for `sans-serif`.
-
-Measured on pull request #133: twelve attempts on 2026-11-10, each paired with the old job. The image job took a median
-101 s (86 to 146 s), 20 to 32 s of it container setup, and never stalled or was red; the old job 208 s (145 to 648 s),
-`install-deps` 29 to 540 s, over 150 s in 4 of 12 attempts, one red after 626 s (all three apt tries failed). Apt lines:
-0 against 188. Both passed 25 and 3 tests. At 390 and 1440 the built app has the same boxes, size and Chromium font
-(Inter) in both on all three engines; only the fallback font differs: DejaVu Sans (runner), WenQuanYi Zen Hei (image).
 
 ## [2026-11] A browser subscription started in an effect is released
 
@@ -710,21 +701,19 @@ https://github.com/Vadymk95/template-1/commit/8b982b1
 predict a green CI.
 
 **Decision:** every check lives in `package.json`, never only in a workflow file. `verify` holds the
-offline checks. `verify:ci` is the only thing CI runs besides what CI
-alone can do (install, browser cache, artifact upload). The network-bound checks stay out of `verify` because
-they need the network. `.husky/pre-push` runs the phase-aware `verify:push`.
+offline checks. `verify:ci` is the only chain CI runs (for a Dependabot pull request), besides what CI
+alone can do (install, a clean build, the secret scan, artifact upload). The network-bound checks stay out of
+`verify` because they need the network. `.husky/pre-push` runs the phase-aware `verify:push`.
 
 **Consequences:** `verify` is slower and can go red on a dependency bump rather than on your own
 code; that is the cost of a gate that does not lie. If a check becomes intolerable it leaves BOTH
-the script and CI, so the superset survives. If `verify` crosses roughly five minutes locally, move
-e2e into its own CI job and out of the pre-push hook together with the workflow, never one alone.
-`docs:check` (`ciSteps`) fails a PR-triggered workflow step that bypasses the gate.
+the script and CI, so the superset survives. `docs:check` (`ciSteps`) fails a PR-triggered workflow
+step that bypasses the gate.
 
-**Pre-commit is repo-scoped.** `lint-staged` restores a partially staged file's unstaged hunks after
-fixing, so formatting drift survived the commit and failed at push. The hook therefore also runs
-the cheap checks over the whole repo (the list is `.husky/pre-commit`) and names the remedy
-(`npm run fix && git add -u`). The type-aware lint stays on pre-push (slow). A hook that commits for
-you is not adopted: it sweeps whatever else is dirty into the commit.
+**Pre-commit is staged-scoped.** `lint-staged` restores a partially staged file's unstaged hunks after
+fixing, so formatting drift can survive a commit; it is caught by the first stages of the push instead,
+which run the same oxlint, formatting and type checks once per push, not once per commit. A hook that
+commits for you is not adopted: it sweeps whatever else is dirty into the commit.
 
 **Evidence:** https://github.com/Vadymk95/template-1/commit/fb36cde
 
@@ -819,13 +808,13 @@ inherit").
 **Decision:** every `uses:` in `.github/workflows/*.yml` is a full 40-hex commit SHA with the
 version as a trailing comment (`uses: actions/checkout@<sha> # v7.0.1`). A new action is added
 pinned the same way, never as `@vN`. `.github/dependabot.yml` keeps its `github-actions` ecosystem,
-which updates a SHA and its version comment together. `release.yml` and `security.yml` declare
+which updates a SHA and its version comment together. `ci.yml` and `security.yml` declare
 `permissions: contents: read` at the workflow level and give each job its own write scopes, so a job
 added later starts read-only.
 
 **Why:** a floating `@vN` tag stays movable unless the publisher opted in to immutable releases (at
-the time `actions/setup-node` had, `actions/checkout` and `release-please-action` had not), so
-exempting the official actions protected nothing.
+the time `actions/setup-node` had, `actions/checkout` had not), so exempting the official actions
+protected nothing.
 
 **Evidence:** https://github.com/Vadymk95/template-1/commit/717fce9
 
@@ -900,8 +889,6 @@ the required CI check. Cursor and Codex do not read the file.
 **Also decided that day:** one Dependabot group, `minor-and-patch`, carries every non-major update
 (two groups both rewrote `package-lock.json` and conflicted), except the `size-limit` pair, which is
 excluded from it and lives in its own `size-limit` group; a major opens its own PR.
-`release.yml` passes `secrets.RELEASE_PLEASE_TOKEN || github.token`; without the secret release PRs
-wait in `action_required` for one approval, with a fine-grained PAT they get CI like any PR.
 
 **Evidence:** https://github.com/Vadymk95/template-1/commit/96e3abb
 
@@ -1016,7 +1003,7 @@ route at 390.
 **Consequences:**
 
 - The fixture is dev-only, so it is unreachable from the `vite preview` run inside `verify`; it runs
-  in `verify:full` and the mandatory `dev-smoke` CI job. `playwright.config.ts` MUST keep `dev/**`
+  in `verify:full`, which the push runs from phase 1. `playwright.config.ts` MUST keep `dev/**`
   in `testIgnore`, or the production project collects the dev spec, the route 404s and the coverage
   becomes an illusion that still passes.
 - Counts are derived: the fixture publishes `data-stress-total` and `data-stress-components` and the

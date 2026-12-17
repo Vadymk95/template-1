@@ -57,7 +57,7 @@ Everything else about the gate (the push and its phases, CI, what is forbidden b
 
 Green means nothing until you know the gate can go red.
 
-1. **Capture the exit code without a pipe**: run the command with its output to a log (`cmd > log 2>&1; echo $?`). A pipe to a pager or `tail` returns the PIPE's status, so a failed run reads as a pass. Write a re-run to its own numbered log, never over the first red log, and quote that first red in the hand-back. After a push, gate output in the terminal is part of the contract; silence is a failure, not a pass (`AGENTS.md` § The tier law).
+1. **Exit code without a pipe**, a numbered log per run, the first red quoted: `.cursor/templates/LANE.md` § While the lane runs.
 2. **Mutation-check the tests in your head, not on disk** (the implementer's check; the reviewer's step is in `.claude/commands/review.md`): if reverting your change would leave the suite green, the test is worthless. Writing a test is Step 3; proving it would have failed is this step. Do not edit the code, run the tests and restore it; a physical mutation is for a NEW gate only (item 3), and a pure file move needs none.
 3. **Prove a new gate gates**: break it on purpose once (an expired allowlist entry, a raw colour literal in a component, a staged logic file with no test sibling, a held dependency bumped past its hold), watch it refuse, then revert the sabotage.
 4. **A check that reports success when it could not run is fail-OPEN.** Ask what it does on a missing directory, an empty result or no network, not only on the failure it was written for.
@@ -95,9 +95,5 @@ Every task ends with `Confidence: HIGH | MEDIUM | LOW - <one-line reason>`:
 
 ## Anti-patterns (FORBIDDEN)
 
-- Skipping Step 1 for non-trivial code, or finishing without the Brain sync declaration.
-- Batches of more than 2 files without verification.
-- Patching lint or type findings without root-cause analysis.
-- A change to the build or bundling behaviour without updating `DECISIONS.md` / `SKELETONS.md`.
 - Touching a frozen security surface, or stripping protected template scaffolding, without the caller's explicit approval (the list is in `AGENTS.md` and `.cursor/brain/SKELETONS.md`). A security edit is a **security review**, not a routine change.
 - Secrets in any client-exposed environment variable.

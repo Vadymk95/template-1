@@ -1,30 +1,111 @@
 name: CI
 
+# Pull requests into the default branch only: there is no `push` trigger, so a merge starts no run of its
+# own; the checks ran on the pull request that carried it.
+#
+# The lean profile (one person with agents, a Free plan with a monthly minute allowance): the full gate runs
+# on the author's machine in the pre-push hook (`scripts/verify-push.mjs`), so a pull request pays here for
+# what only a clean machine can prove, in ONE short job: a production build from a clean checkout, its
+# bundle budget, and the secret scan over every commit. A Dependabot pull request never passes a push, so it
+# runs the full `verify:ci` chain in the second job instead, and `build` stays out of its way (that chain
+# builds, and scans the one lock file change).
+
 on:
     pull_request:
-        branches: [main, master]
-    push:
         branches: [main, master]
 
 permissions:
     contents: read
 
-# Cancel in-progress runs on the same branch when a new commit is pushed.
-# Master pushes are never cancelled (allow full pipeline to finish).
+# Cancel a superseded run of the same pull request (`github.ref` is `refs/pull/<n>/merge` here).
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+    cancel-in-progress: true
 
 jobs:
-    validate:
+    build:
+        # A skipped job reports success, so on a required check an `if` is a hole: this one and the one on
+        # `verify` are the exception, exact opposites of each other, and `scripts/ci-workflow.test.mjs`
+        # pins both. A Dependabot pull request is judged by `verify` below, which builds and scans.
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        env:
+            HUSKY: '0'
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  # gitleaks needs commit history to scan past commits, not just HEAD.
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - name: Use Node.js 24.x
+              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+              with:
+                  node-version: 24.x
+                  cache: 'npm'
+
+            # `24.x` names no single release: with the default `check-latest: false`
+            # setup-node takes the 24.x cached on the runner image, else the newest
+            # one from actions/node-versions. The bundled npm depends on the release:
+            # 24.15.0 has npm 11.12.1, 24.16.0 and 24.17.0 have 11.13.0, and 24.18.0
+            # (npm 11.16.0) is the first 24.x with npm >= 11.14.0. npm 11.12.1
+            # regressed peerOptional handling (npm/cli#9249, 2026-04-17) — peerOptional
+            # deps marked extraneous and removed. Combined with the long-standing
+            # cross-platform optional-binaries bug (npm/cli#4828) this means lock files
+            # generated on macOS arm64 fail Linux CI with EUSAGE "Missing:
+            # <pkg>-linux-x64-gnu from lock file" for native bindings (lightningcss,
+            # @unrs/resolver-binding). Both issues are fully restored in npm 11.14.0
+            # (2026-05-06) via arborist 9.5.0. The step is a floor for a runner that
+            # resolves `24.x` to an older release; it can be deleted once every
+            # setup-node range in this file starts at 24.18.0. Pin to ^11.14.0
+            # explicitly — npm@latest would track future majors that may regress again.
+            - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
+              run: npm install -g npm@^11.14.0
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            - name: Build
+              run: npm run build
+
+            # The bundle budget (`.size-limit.json`) reads the build just made: the one gate stage the
+            # clean machine repeats, because a budget proven on a dirty tree proves less.
+            - name: Bundle budget
+              run: npm run size:check
+
+            - name: Install gitleaks
+              # The official release tarball, held to a pinned SHA-256 before anything is
+              # extracted: a tag can be retargeted, a checksum cannot. Only the binary is
+              # extracted. To bump gitleaks, change both env values here and in security.yml
+              # together: the SHA-256 is the `linux_x64` line of that release's
+              # `gitleaks_<version>_checksums.txt`.
+              shell: bash
+              env:
+                  GITLEAKS_VERSION: 8.30.1
+                  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+              run: |
+                  curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz" | sha256sum --check
+                  tar --extract --gzip --file "${RUNNER_TEMP}/gitleaks.tar.gz" --directory "${RUNNER_TEMP}" gitleaks
+
+            - name: Run gitleaks
+              # No `--log-opts`: every commit of the checkout. A finding exits 1 and fails
+              # the job; the secret itself is redacted in the log.
+              shell: bash
+              run: |
+                  "${RUNNER_TEMP}/gitleaks" git --redact --verbose --exit-code 1
+
+    # The full chain, for a Dependabot pull request only. The author comes from the event payload, not
+    # `github.actor`: a push to the branch by someone else must not turn it into a human's pull request.
+    # A skipped job reports success, so the required check of the same name is met on every other one.
+    verify:
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
         runs-on: ubuntu-latest
         timeout-minutes: 25
         env:
             HUSKY: '0'
-
-        strategy:
-            matrix:
-                node-version: [24.x]
 
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,30 +115,13 @@ jobs:
                   fetch-depth: 2
                   persist-credentials: false
 
-            - name: Use Node.js ${{ matrix.node-version }}
+            - name: Use Node.js 24.x
               uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
               with:
-                  node-version: ${{ matrix.node-version }}
+                  node-version: 24.x
                   cache: 'npm'
 
-            # `24.x` names no single release: with the default `check-latest: false`
-            # setup-node takes the 24.x cached on the runner image, else the newest
-            # one from actions/node-versions. On 2026-10-10 that is 24.21.0, which
-            # bundles npm 11.19.0 (runner image tool cache and nodejs.org/dist/index.json).
-            # The bundled npm depends on the release: 24.15.0 has npm 11.12.1,
-            # 24.16.0 and 24.17.0 have 11.13.0, and 24.18.0 (npm 11.16.0) is the
-            # first 24.x with npm >= 11.14.0. npm 11.12.1 regressed peerOptional
-            # handling (npm/cli#9249, 2026-04-17) — peerOptional deps marked
-            # extraneous and removed. Combined with the long-standing
-            # cross-platform optional-binaries bug (npm/cli#4828) this means lock
-            # files generated on macOS arm64 fail Linux CI with EUSAGE
-            # "Missing: <pkg>-linux-x64-gnu from lock file" for native bindings
-            # (lightningcss, @unrs/resolver-binding). Both issues are fully
-            # restored in npm 11.14.0 (2026-05-06) via arborist 9.5.0. The step
-            # is a floor for a runner that resolves `24.x` to an older release;
-            # it can be deleted once every setup-node range in this file starts
-            # at 24.18.0. Pin to ^11.14.0 explicitly — npm@latest would track
-            # future majors that may regress again.
+            # Same floor as in `build` (the reason is written there).
             - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
               run: npm install -g npm@^11.14.0
 
@@ -73,11 +137,10 @@ jobs:
                   path: ~/.cache/ms-playwright
                   key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-            # ONE step on purpose. `verify:ci` is the chain the pre-push hook runs in
-            # phase 1 (`verify:push` dispatches to it), and the `verify` inside it is a strict superset of every check
-            # this job used to list separately. Adding a check HERE instead of to
-            # the script is exactly what makes a green local gate stop predicting a
-            # green CI — if it belongs in CI, it belongs in the script.
+            # ONE step on purpose. `verify:ci` is the chain the pre-push hook runs inside the whole gate
+            # (from phase 1), and the `verify` inside it is a strict superset of every check this job
+            # could list separately. Adding a check HERE instead of to the script is exactly what makes
+            # a green local gate stop predicting a green CI — if it belongs in CI, it belongs in the script.
             - name: Verify (the CI gate chain, stages in scripts/gate-tiers.json)
               run: npm run verify:ci
 
@@ -94,149 +157,5 @@ jobs:
               if: failure()
               with:
                   name: playwright-report
-                  path: playwright-report/
-                  retention-days: 7
-
-    # The content-variance fixture is mounted only under `import.meta.env.DEV`, so it cannot be reached
-    # by the gate's `vite preview` run and needs a dev server of its own. Kept OUT of `verify` because
-    # that would mean a second server on every local push; run here instead, so it is mandatory on every
-    # PR and cannot be forgotten. `npm run verify:full` chains it locally.
-    dev-smoke:
-        runs-on: ubuntu-latest
-        timeout-minutes: 15
-        env:
-            HUSKY: '0'
-
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - name: Use Node.js 24.x
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24.x
-                  cache: 'npm'
-
-            - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
-              run: npm install -g npm@^11.14.0
-
-            - name: Install dependencies
-              run: npm ci --ignore-scripts
-
-            - name: Cache Playwright browsers
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-
-            - name: Ensure Playwright browsers
-              run: node scripts/ensure-playwright.mjs
-
-            - name: Content-stress fixture (dev server, 5 widths)
-              run: npm run smoke:dev
-
-            - name: Upload Playwright report on failure
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: failure()
-              with:
-                  name: playwright-report-dev
-                  path: playwright-report/
-                  retention-days: 7
-
-    # The tag of the Playwright image the `cross-browser` job runs in: the @playwright/test version the
-    # lock file pins, read here so there is one source. A Dependabot or npm update of @playwright/test
-    # then moves the image with it; Dependabot does not bump a tag written inside a workflow file.
-    # Checks out the lock file only: the job installs nothing and needs no other file.
-    playwright-image:
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        outputs:
-            version: ${{ steps.read.outputs.version }}
-
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-                  sparse-checkout: package-lock.json
-                  sparse-checkout-cone-mode: false
-
-            - name: Read the locked @playwright/test version
-              id: read
-              run: |
-                  version="$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)"
-                  [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "package-lock.json has no plain @playwright/test version: ${version}" >&2; exit 1; }
-                  echo "version=${version}" >> "$GITHUB_OUTPUT"
-
-    # Firefox and WebKit, on the geometry specs only. They are not in `verify` because three engines on
-    # every spec triples the local e2e wall-clock, and a webkit font-metric difference in an unrelated
-    # spec would then fail a push for a reason that has nothing to do with the change. Scoped by
-    # `testMatch` in `e2e/support/cross-browser.ts`; a typo there collects ZERO tests and reports
-    # success, which is why the step below asserts a test actually ran.
-    #
-    # Runs in the official Playwright image: it ships the three browsers and the system libraries they
-    # link against, so the job installs nothing from apt. Installing them on the runner stalled often
-    # enough to turn the required check red or slow (measured: DECISIONS.md, "Cross-browser runs in the
-    # Playwright image"). `-resolute` is Ubuntu 26.04, the release `ubuntu-latest` had when the job
-    # moved, so the per-release Firefox and WebKit builds and the font packages stay the same.
-    # `--user 1001` is the runner's uid and Playwright's documented setting for this image, so checkout
-    # and setup-node write the workspace as they did before. Node still comes from setup-node: the
-    # image's own Node is not the one the repo pins.
-    # `!cancelled()`: a job skipped because a job it needs failed reports success, and this is a
-    # required check. Running it instead, an empty version fails the container setup, red.
-    cross-browser:
-        needs: playwright-image
-        if: ${{ !cancelled() }}
-        runs-on: ubuntu-latest
-        timeout-minutes: 10
-        container:
-            image: mcr.microsoft.com/playwright:v${{ needs.playwright-image.outputs.version }}-resolute
-            options: --user 1001
-        env:
-            HUSKY: '0'
-            CROSS_BROWSER: '1'
-            PLAYWRIGHT_BROWSERS: 'chromium,firefox,webkit'
-
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  persist-credentials: false
-
-            - name: Use Node.js 24.x
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24.x
-                  cache: 'npm'
-
-            - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
-              run: npm install -g npm@^11.14.0
-
-            - name: Install dependencies
-              run: npm ci --ignore-scripts
-
-            # The image already holds this version's builds. This step only proves it: a missing build
-            # (an image older than the lock file) fails here, naming the build, instead of in a spec.
-            - name: Ensure Playwright browsers (chromium, firefox, webkit)
-              run: node scripts/ensure-playwright.mjs
-
-            - name: Build for the production geometry spec
-              run: npm run build
-
-            # `--list` first, so a `testMatch` that selects nothing fails HERE with a readable message
-            # instead of passing silently as an empty run.
-            - name: Assert every engine has tests to run
-              run: node scripts/check-cross-browser-selection.mjs
-
-            - name: Layout geometry on every engine (production routes)
-              run: npm run test:e2e:prod
-
-            - name: Content stress on every engine (dev server)
-              run: npm run smoke:dev
-
-            - name: Upload Playwright report on failure
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: failure()
-              with:
-                  name: playwright-report-cross-browser
                   path: playwright-report/
                   retention-days: 7

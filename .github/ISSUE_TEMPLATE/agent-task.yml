@@ -54,7 +54,7 @@ body:
       id: tests
       attributes:
           label: Tests required
-          description: A regression test must fail without the change; the pre-commit TDD sibling gate requires a `*.test.*` next to every new `src` logic file. A happy-path snapshot does not count.
+          description: A regression test must fail without the change; the pre-commit TDD sibling gate requires a `*.test.*` next to every new `src` logic file (a `.ts` file; a `.tsx` component is exempt). A happy-path snapshot does not count.
       validations:
           required: true
     - type: dropdown

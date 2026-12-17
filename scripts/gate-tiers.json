@@ -1,7 +1,7 @@
 {
     "_description": "The gate discipline as data. scripts/trace-report.mjs reads this instead of hardcoding stage names; scripts/verify-push.mjs reads `phase`. Editing THIS file is how the discipline changes; the analyser names no stage. `checks.<name>.chain` is the ONE readable view of the stages a gate script runs, in order: package.json defines what runs, scripts/docs-check.mjs derives the chain from it and fails on any difference, and no other file lists the stages. Docs: .cursor/brain/VERIFICATION.md (phases + triggers).",
     "phase": 0,
-    "_phaseMeaning": "0 = scaffold (pre-deploy): the push gate runs verify:scaffold:push and skips the stages only a deployed build can answer \u2014 there is no prod boundary to guard before the first deploy. 1 = deployed: the push gate runs the full verify:ci chain. Flip with a one-line commit at the FIRST DEPLOY; GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
+    "_phaseMeaning": "0 = scaffold (pre-deploy): the push gate runs verify:scaffold:push and skips the stages only a deployed build can answer \u2014 there is no prod boundary to guard before the first deploy. 1 = deployed: the push gate runs verify:full, the whole gate of this repository (stages: checks.verify:full.chain), on every engine: scripts/verify-push.mjs sets CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit for that run and runs the cross-engine selection check first. Remote CI runs none of it for a pull request. Flip with a one-line commit at the FIRST DEPLOY; GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
     "checks": {
         "verify:iter": {
             "class": "code",
@@ -15,12 +15,12 @@
         },
         "verify:ci": {
             "class": "code",
-            "description": "the CI chain, and what the push runs from phase 1",
+            "description": "the chain a Dependabot pull request runs in CI, and the heart of what the push runs from phase 1",
             "chain": "audit:gate -> lock:age -> verify"
         },
         "verify:full": {
             "class": "code",
-            "description": "predicts the whole CI pipeline, the dev-smoke job included",
+            "description": "what the push runs from phase 1, with CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit set by scripts/verify-push.mjs, which also runs the cross-engine selection check first",
             "chain": "verify:ci -> smoke:dev"
         },
         "verify:push": {
@@ -76,7 +76,7 @@
         }
     },
     "ci": {
-        "_description": "Data for scripts/docs-check.mjs § ciSteps/rulesetContexts. allowedRunSteps lists every `run:` step in a PR-triggered workflow that legitimately runs outside `verify` (install/tooling steps, and the cross-browser/dev-smoke lanes AGENTS.md § the gate documents as CI-only), each with the reason it is not a check that belongs in the gate. rulesetContextAllowlist is for a required status check produced by something other than this repo's own workflows (a third-party GitHub App) — empty today.",
+        "_description": "Data for scripts/docs-check.mjs § ciSteps/rulesetContexts. allowedRunSteps lists every `run:` step in a PR-triggered workflow that legitimately runs outside `verify` (install/tooling steps, and the clean-checkout build, bundle budget and secret scan that only a machine nothing else touched can answer), each with the reason it is not a check that belongs in the gate. rulesetContextAllowlist is for a required status check produced by something other than this repo's own workflows (a third-party GitHub App) — empty today.",
         "allowedRunSteps": [
             {
                 "run": "npm install -g npm@^11.14.0",
@@ -84,46 +84,14 @@
             },
             { "run": "npm ci --ignore-scripts", "reason": "installs dependencies; not a check" },
             {
-                "run": "node scripts/ensure-playwright.mjs",
-                "reason": "installs the Playwright browsers the gate needs; in the cross-browser image it only proves the image carries this version's builds; not a check"
-            },
-            {
-                "run": "version=\"$(jq -r '.packages[\"node_modules/@playwright/test\"].version' package-lock.json)\"",
-                "reason": "reads the locked @playwright/test version, the one source of the Playwright image tag; not a check"
-            },
-            {
-                "run": "[[ \"${version}\" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo \"package-lock.json has no plain @playwright/test version: ${version}\" >&2; exit 1; }",
-                "reason": "fails the version job when the lock file holds no plain x.y.z version, so no malformed image tag is built; not a check"
-            },
-            {
-                "run": "echo \"version=${version}\" >> \"$GITHUB_OUTPUT\"",
-                "reason": "hands that version to the cross-browser job as a job output for its image tag; not a check"
-            },
-            {
                 "run": "npm run build",
-                "reason": "the cross-browser job's own build for the geometry spec on Firefox/WebKit; not a check"
+                "reason": "the build job's production build from a clean checkout; the push builds too, inside verify:ci, so this only re-proves it on a machine nothing else touched"
             },
             {
-                "run": "node scripts/check-cross-browser-selection.mjs",
-                "reason": "fails loud on a testMatch that silently selects zero tests; not a lint/type/unit check"
-            },
-            {
-                "run": "node scripts/mutation-changed.mjs --pick",
-                "reason": "lists the changed lines in the mutation scope and tells the later steps whether to run; informational, not a check"
-            },
-            {
-                "run": "npm run test:mutation:changed",
-                "reason": "mutation testing on the lines the pull request changed; informational by decision (DECISIONS.md), too slow for the gate"
+                "run": "npm run size:check",
+                "reason": "the build job's bundle budget over that build; the push runs it inside verify:ci too, so this only re-proves it on a clean machine"
             },
             { "run": "npm run verify:ci", "reason": "the gate itself" },
-            {
-                "run": "npm run smoke:dev",
-                "reason": "the dev-smoke/content-stress lane, deliberately CI-only per AGENTS.md § the gate"
-            },
-            {
-                "run": "npm run test:e2e:prod",
-                "reason": "the cross-browser lane, deliberately CI-only per AGENTS.md § the gate"
-            },
             {
                 "run": "PR_LABELS=\"$(gh api \"repos/$REPOSITORY/pulls/$PR_NUMBER\" --jq '[.labels[].name]')\"",
                 "reason": "reads the pull request's current labels from the API for the next line; the labels exist only on the pull request, so no local chain can read them"
@@ -135,6 +103,22 @@
             {
                 "run": "bash scripts/dependabot-auto-merge.sh",
                 "reason": "runs the base branch's copy of one script that decides whether a Dependabot pull request may auto-merge; it exists only on a Dependabot pull request and checks nothing in the code; gatelaw's scripts/dependabot-auto-merge.test.mjs runs it against a fake gh"
+            },
+            {
+                "run": "curl --fail --silent --show-error --location --output \"${RUNNER_TEMP}/gitleaks.tar.gz\" \"https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz\"",
+                "reason": "downloads the pinned gitleaks release tarball in the secret-scan steps; an install step, not a check"
+            },
+            {
+                "run": "echo \"${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz\" | sha256sum --check",
+                "reason": "holds that tarball to its pinned SHA-256 before it is extracted, so a swapped release file fails the job; part of the install, not a check of this repo's code"
+            },
+            {
+                "run": "tar --extract --gzip --file \"${RUNNER_TEMP}/gitleaks.tar.gz\" --directory \"${RUNNER_TEMP}\" gitleaks",
+                "reason": "extracts only the gitleaks binary from the verified tarball; an install step, not a check"
+            },
+            {
+                "run": "\"${RUNNER_TEMP}/gitleaks\" git --redact --verbose --exit-code 1",
+                "reason": "the secret scan over every commit of the checkout; it needs the full git history and a release binary, and runs the same on pull request and schedule, so it has no place in the offline verify chain"
             }
         ],
         "rulesetContextAllowlist": []
@@ -190,6 +174,25 @@
             "Node": "node"
         }
     },
+    "siblings": {
+        "_description": "Data for scripts/check-test-siblings.mjs: which src files are logic that needs a co-located test. `source` is the default layout; `exempt` lists the shapes that need none. Every `.tsx` is exempt: pages and components are proven by their browser and render tests, while hooks, stores, libs, schemas and API files stay `.ts` and stay required. The `.tsx` entry made the main.tsx and App.tsx entries of the default list redundant, so they are not repeated. Existing component tests stay; this only stops the commit hook from asking for a new one.",
+        "source": "^src/.+\\.(ts|tsx)$",
+        "exempt": [
+            "\\.test\\.[tj]sx?$",
+            "\\.d\\.ts$",
+            "\\.tsx$",
+            "\\/index\\.ts$",
+            "constants\\.ts$",
+            "\\/keys\\.ts$",
+            "\\/routes\\.ts$",
+            "\\/_example[^/]*$",
+            "vite-env\\.d\\.ts$",
+            "\\/env\\.ts$",
+            "^src\\/components\\/ui\\/",
+            "^src\\/mocks\\/",
+            "^src\\/test\\/"
+        ]
+    },
     "suites": {
         "_description": "Ceilings on the browser suite. It is counted in INVARIANTS, not screens (AGENTS.md \u00a7 the gate): a route earns a browser test only when it brings an invariant the existing specs do not measure. A suite over its ceiling is a finding, and so is a ceiling more than twice the measurement \u2014 that high it flags nothing. A second subject of an existing invariant becomes a test.step or an extra assertion in that case, never a new test( or it( call: those two are what is counted. Raise a number on a measurement plus a DECISIONS.md line, like a size budget.",
         "e2e": {
@@ -220,7 +223,7 @@
             "requiresMainCheckout": false
         },
         "commit": {
-            "description": "Husky pre-commit (.husky/pre-commit): staged autofix, the TDD sibling gate, then the repo-wide cheap checks. Those run as direct commands, not traced npm scripts, so this moment is declared for completeness.",
+            "description": "Husky pre-commit (.husky/pre-commit): staged autofix, the TDD sibling gate, and the docs drift check when the staged set touches docs. The repo-wide checks (oxlint, formatting, types) run in the push gate, not here. These run as direct commands, not traced npm scripts, so this moment is declared for completeness.",
             "expected": ["docs:check"],
             "forbidden": [],
             "budgetSeconds": 15,

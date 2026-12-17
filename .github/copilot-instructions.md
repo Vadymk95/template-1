@@ -38,8 +38,8 @@ style — style is ESLint's and Prettier's job, not a review finding.
 - A test that still passes when the fix is reverted is not a test. Look for assertions that hold
   regardless of the behaviour under test, and for `toHaveTextContent('')` where
   `toBeEmptyDOMElement()` was meant.
-- Every `src` logic file needs a co-located `*.test.*`; the pre-commit hook enforces existence, not
-  quality. Judge the quality.
+- Every `src` logic file (a `.ts` file; a `.tsx` page or component is exempt) needs a co-located
+  `*.test.*`; the pre-commit hook enforces existence, not quality. Judge the quality.
 - A number that also appears inside a user-facing message must be interpolated from the same
   constant, or the two drift.
 - Validate at boundaries with Zod (`src/lib/api/safeFetch.ts`). A response typed by assertion rather

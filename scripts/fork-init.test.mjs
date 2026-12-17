@@ -49,6 +49,13 @@ const IDENTITY = [
     'user.email=fork-init-test@example.invalid'
 ];
 
+// The template ships no release automation: a fork has none of these, and the command never writes one.
+const RELEASE_FILES = [
+    '.github/workflows/release.yml',
+    'release-please-config.json',
+    '.release-please-manifest.json'
+];
+
 const NEW_NAME = 'acme-portal';
 const NEW_TITLE = 'Acme Portal';
 const NEW_HOLDER = 'Acme Ltd';
@@ -208,10 +215,9 @@ describe('fork-init, one full run', () => {
         expect(leaks).toEqual([]);
     });
 
-    it('gives the manifest, the lockfile root and the release manifest one name and one version', () => {
+    it('gives the manifest and the lockfile root one name and one version', () => {
         const pkg = readJson(dir, 'package.json');
         const lock = readJson(dir, 'package-lock.json');
-        const release = readJson(dir, '.release-please-manifest.json');
 
         expect([pkg.name, lock.name, lock.packages[''].name]).toEqual([
             NEW_NAME,
@@ -223,7 +229,6 @@ describe('fork-init, one full run', () => {
             '0.1.0',
             '0.1.0'
         ]);
-        expect(release).toEqual({ '.': '0.1.0' });
     });
 
     it('carries the new title into the page, the app name, the smoke spec and the README', () => {
@@ -238,12 +243,14 @@ describe('fork-init, one full run', () => {
         expect(read(dir, 'LICENSE')).toContain(` ${NEW_HOLDER}\n`);
     });
 
-    it('restarts the changelog and points the release bootstrap at the fork’s own commit', () => {
+    it('restarts the changelog', () => {
         expect(read(dir, 'CHANGELOG.md')).toBe('# Changelog\n');
-        const before = readJson(base, 'release-please-config.json');
-        const after = readJson(dir, 'release-please-config.json');
-        expect(after['bootstrap-sha']).toBe(origin.commit);
-        expect({ ...after, 'bootstrap-sha': null }).toEqual({ ...before, 'bootstrap-sha': null });
+    });
+
+    it('touches no release file: the template ships none', () => {
+        expect(RELEASE_FILES.filter((file) => existsSync(join(base, file)))).toEqual([]);
+        expect(changed.filter((file) => /release/i.test(file))).toEqual([]);
+        expect(result.output).not.toMatch(/release[- ]please|RELEASE_PLEASE|release pull request/i);
     });
 
     it('records the template, its version and its commit', () => {
@@ -285,16 +292,14 @@ describe('fork-init, one full run', () => {
         expect(glued).toEqual([]);
     });
 
-    it('keeps both CodeQL pieces without --private', () => {
+    it('keeps the CodeQL job without --private', () => {
         expect(read(dir, '.github/workflows/security.yml')).toMatch(/^ {4}codeql:$/m);
-        expect(read(dir, '.github/ruleset.json')).toContain('CodeQL');
     });
 
     it('touches only the files it names', () => {
         const allowed = new Set([
             '.cursor/brain/DECISIONS.md',
             '.cursor/brain/PROJECT_CONTEXT.md',
-            '.release-please-manifest.json',
             '.template-origin.json',
             'AGENTS.md',
             'CHANGELOG.md',
@@ -305,7 +310,6 @@ describe('fork-init, one full run', () => {
             'package-lock.json',
             'package.json',
             'public/locales/en/common.json',
-            'release-please-config.json',
             SCRIPT_PATH,
             TEST_PATH
         ]);
@@ -327,15 +331,18 @@ describe('fork-init, one full run', () => {
             expect(index, `missing in the output: ${text}`).toBeGreaterThan(-1);
             return index;
         };
-        const permission = at('actions/permissions/workflow');
         const label = at('gate-change');
         const ruleset = at(
             'gh api --method POST repos/OWNER/REPO/rulesets --input .github/ruleset.json'
         );
-        expect(ruleset).toBeGreaterThan(permission);
         expect(ruleset).toBeGreaterThan(label);
+        // Nothing opens a pull request any more, so no step asks for that permission.
+        expect(out).not.toContain('actions/permissions/workflow');
         at('rules/branches/');
-        at('RELEASE_PLEASE_TOKEN');
+        // A private repository on GitHub Free takes no ruleset: the line sits in the ruleset step.
+        const free = at('GitHub Free');
+        expect(free).toBeGreaterThan(ruleset);
+        expect(out.slice(free, free + 200)).toMatch(/merged? by hand/);
         at('src/lib/i18n/constants.ts');
         at('webFontUrls');
         at('src/index.css');
@@ -470,18 +477,19 @@ describe('fork-init, --dry-run', () => {
             'package-lock.json',
             'index.html',
             'e2e/smoke.spec.ts',
-            '.release-please-manifest.json',
-            'release-please-config.json',
             'CHANGELOG.md',
             '.template-origin.json',
             '.cursor/brain/DECISIONS.md',
             '.github/workflows/security.yml',
-            '.github/ruleset.json',
             SCRIPT_PATH,
             TEST_PATH,
             'fork:init'
         ]) {
             expect(result.output, planned).toContain(planned);
+        }
+        // No release file exists, and the ruleset names no CodeQL check to remove, so neither is planned.
+        for (const unplanned of [...RELEASE_FILES, '.github/ruleset.json']) {
+            expect(result.output, unplanned).not.toContain(unplanned);
         }
         for (const kept of [SCRIPT_PATH, TEST_PATH]) expect(existsSync(join(dir, kept))).toBe(true);
         expect(readJson(dir, 'package.json').scripts).toHaveProperty('fork:init');
@@ -498,7 +506,7 @@ describe('fork-init, --private', () => {
         result = run(dir, ['--name', NEW_NAME, '--title', NEW_TITLE, '--private']);
     }, 120_000);
 
-    it('removes the CodeQL job and its required check together, and docs:check stays green', () => {
+    it('removes the CodeQL job, leaves the ruleset as it was, and docs:check stays green', () => {
         expect(result.code, result.output).toBe(0);
         const workflow = read(dir, '.github/workflows/security.yml');
         expect(workflow).not.toMatch(/^ {4}codeql:/m);
@@ -506,11 +514,8 @@ describe('fork-init, --private', () => {
         expect(workflow).toMatch(/^ {4}gitleaks:$/m);
         expect(workflow).toMatch(/^ {4}zizmor:$/m);
 
-        const contexts = readJson(dir, '.github/ruleset.json')
-            .rules.find((rule) => rule.type === 'required_status_checks')
-            .parameters.required_status_checks.map((check) => check.context);
-        expect(contexts.some((context) => context.startsWith('CodeQL'))).toBe(false);
-        expect(contexts).toContain('Secret scan (gitleaks)');
+        // The ruleset requires no scheduled scan, so a private fork has no CodeQL check to drop.
+        expect(read(dir, '.github/ruleset.json')).toBe(read(base, '.github/ruleset.json'));
 
         const check = docsCheck(dir);
         expect(check.code, check.output).toBe(0);

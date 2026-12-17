@@ -4,8 +4,7 @@
 # stops npx fetching a different lint-staged from the network when node_modules is
 # incomplete — a gate that runs a tool the repo does not pin is not a gate. And the
 # explicit `if !` does not lean on husky's `sh -e`: relying on an implicit errexit here
-# is one refactor away from a swallowed failure, which lands a commit with no autofix at
-# all and only looks harmless because the repo-scope pass below usually fails too.
+# is one refactor away from a swallowed failure, which lands a commit with no autofix at all.
 if ! npx --no-install lint-staged; then
     echo ""
     echo "✖ The staged-file autofix failed. Fix the reported files first."
@@ -18,30 +17,16 @@ fi
 # is one refactor away from turning this into a fail-open check.
 node scripts/check-test-siblings.mjs || exit 1
 
-# Repo-scope pass. lint-staged only touches STAGED files, and for a partially
-# staged file it restores the unstaged hunks AFTER fixing — so formatting drift
-# can survive a commit and then fail the push gate. That is how "already fixed
-# but never committed" files end up dangling in the tree. Catch it here, while
-# the remedy is still one command, instead of after the commit exists.
-#
-# oxlint is repo-wide because it costs well under a second. ESLint is type-aware
-# and slow, so it stays on pre-push with the rest of the gate.
-# Both checks run even when the first one fails, so one commit attempt reports
-# everything that needs fixing instead of sending you round twice.
-repo_gate_status=0
-npm run lint:oxlint || repo_gate_status=1
-npm run format:check || repo_gate_status=1
-npm run typecheck || repo_gate_status=1
-
 # Docs class: the mechanical drift check (paths, scripts, sentinels, versions, command table,
 # dead docs) runs only when the staged set touches docs, rules, commands, brain files, hooks or the
 # tier data — seconds, deterministic. The condition lives in scripts/docs-trigger.mjs, which the
 # iterate chain reads too. The tier law it protects: AGENTS.md § the gate.
-node scripts/docs-trigger.mjs --staged || repo_gate_status=1
-
-if [ "$repo_gate_status" -ne 0 ]; then
+#
+# No repo-wide oxlint, formatting or type pass here: the push runs all three in its first stages,
+# so drift that lint-staged leaves behind (an unstaged hunk of a partly staged file) is caught
+# there once, not on every commit.
+if ! node scripts/docs-trigger.mjs --staged; then
     echo ""
-    echo "✖ Repo-wide oxlint or formatting failed, outside the staged set."
-    echo "  Autofix and stage it in one step:  npm run fix && git add -u"
+    echo "✖ docs:check failed on the staged docs. Fix the findings above, then commit again."
     exit 1
 fi

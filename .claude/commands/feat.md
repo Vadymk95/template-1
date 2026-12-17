@@ -54,8 +54,9 @@ acceptance criteria (Given / When / Then) at the top of the pull request descrip
   (seconds), plus `npm run e2e:one -- e2e/<file>.spec.ts` when the surface has a spec (free port,
   traced). Need to LOOK at a built result: `npm run verify:measure` — legal at any time. The full
   chain is never run by hand (tier law: `AGENTS.md` § the gate).
-- Every `src` logic file needs a co-located `*.test.*` — the pre-commit hook refuses otherwise. Write
-  the test because it is worth having, not to satisfy the hook.
+- Every `src` logic file (`.ts`: hooks, stores, libs, schemas, API files) needs a co-located `*.test.*`
+  — the pre-commit hook refuses otherwise; a `.tsx` page or component is not asked for one by the hook,
+  but cover it when it carries behaviour. Write the test because it is worth having, not to satisfy the hook.
 - Match the surrounding file exactly: 4-space indent, arrow functions, `FunctionComponent`, `@/`
   imports, named constants, design tokens, `t()` for every user-visible string, `logger` never
   `console`.
