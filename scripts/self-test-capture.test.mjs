@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The self-tests start the gate's scripts as child processes and feed them bad setups and bad
 // arguments on purpose, so the scripts print their refusals. `execFileSync` and `execSync` copy the
 // child's stderr onto their own unless `stdio` is given, and `stdio: 'inherit'` passes everything

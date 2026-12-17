@@ -1,3 +1,4 @@
+// @vitest-environment node
 // Runner-agnostic on purpose: this file is byte-identical in every template, and the templates run their
 // script tests under different runners (vitest with globals, or `node --test`).
 import assert from 'node:assert/strict';

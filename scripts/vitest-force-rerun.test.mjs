@@ -43,7 +43,8 @@ describe('vitest force-rerun triggers', () => {
         const files = [
             `${root}/package.json`,
             `${root}/vitest.config.ts`,
-            `${root}/vite.config.ts`
+            `${root}/vite.config.ts`,
+            `${root}/src/test/setup.ts`
         ];
 
         for (const entry of forceRerunTriggersFor(root)) {
@@ -75,5 +76,13 @@ describe('vitest force-rerun triggers', () => {
 
         expect(matches(path.resolve('package.json')), 'package.json').toBe(true);
         expect(matches(path.resolve('vitest.config.ts')), 'vitest.config.ts').toBe(true);
+    });
+
+    // A setup file named in a project (not at the root) is not added to the triggers by the runner, and an
+    // edit to it can change every DOM test.
+    it('fires on the DOM setup file, which sits in a project', () => {
+        const matches = picomatch(config.test.forceRerunTriggers ?? []);
+
+        expect(matches(path.resolve('src/test/setup.ts')), 'src/test/setup.ts').toBe(true);
     });
 });

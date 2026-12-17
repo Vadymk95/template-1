@@ -90,8 +90,8 @@ A role marked optional may have no row. The roles:
   nothing, and says so, when the list is empty.
 - **Measure** - when only a rendered result can answer: the measure or the probe command. Legal at any time, in any lane, never a violation. Measuring is not verifying: it runs no
   lint, no types, no tests.
-- **Commit** - the pre-commit hook owns it: staged autofix, the TDD sibling gate, then the repo-wide cheap
-  checks. Nothing to run by hand. A commit body or footer line over 100 characters is rejected (the header
+- **Commit** - the pre-commit hook owns it: staged autofix, the TDD sibling gate, then the docs-drift check on
+  staged docs. Nothing to run by hand. A commit body or footer line over 100 characters is rejected (the header
   cap is 96): wrap the body.
 - **Push** - the pre-push hook runs the gate once, never shortened by what the diff touched. Where the repo
   has heavy stages (those that need a build), phase 0 (before the first deploy) runs the offline checks

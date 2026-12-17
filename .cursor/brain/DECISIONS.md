@@ -8,6 +8,7 @@ log. Each entry has one row in the index below and holds at most 30 lines after 
 
 | Entry                                                              | Date    | Status         |
 | ------------------------------------------------------------------ | ------- | -------------- |
+| Unit tests run in node unless they live under `src/` | 2026-12 | in force       |
 | Solo CI: one build job on a pull request, the push is the whole gate | 2026-12 | in force       |
 | The harness and its tests live in gatelaw, and a sync copies them | 2026-11 | in force       |
 | The process rules, the role column and the engines floor come from gatelaw | 2026-11 | in force       |
@@ -67,6 +68,25 @@ log. Each entry has one row in the index below and holds at most 30 lines after 
 | Build stack: Tailwind v4, Vite 8 with Rolldown, `plugin-react` v6  | 2026-03 | in force       |
 | No FSD; Zustand for client state, TanStack Query for server state  | 2026-03 | in force       |
 
+## [2026-12] Unit tests run in node unless they live under `src/`
+
+**Status:** in force. **Evidence:** `vitest.config.ts`, `scripts/vitest-environments.test.mjs`, `src/test/environment.test.ts`.
+
+**Decision:** `vitest.config.ts` has two projects, `dom` (jsdom) and `node`, each inheriting the root with
+`extends: true`; the split is by path, so no test file carries an environment pragma. `src/**` runs in jsdom;
+`scripts/**`, `vite-plugins/**` and `e2e/support/**` run in node, and a new script test lands there with no edit. A
+helper test under `e2e/support/` that needs a DOM says `// @vitest-environment jsdom` on its first line. Only the
+`dom` project loads `src/test/setup.ts` (Testing Library, jest-dom, the MSW server); the root has no `setupFiles`, so
+the file is named in `forceRerunTriggers` itself. The root has no `include` either: `extends: true` concatenates
+array options, so a root list put every file in both projects (119 runs for 80 files); each project names its own,
+and `scripts/mutation-scope.test.mjs` reads them from the projects. A project given `extends: false` does not
+receive the Vite `define` of `__APP_VERSION__`, so that route fails the Footer test.
+
+**Measured** (`vitest run --maxWorkers=2`, 82 files, load 5 to 6, two runs each): jsdom everywhere 29.0 s wall,
+setup 9.1 s, environment 18.7 s (one run). Split with the setup in both projects 26.3 and 25.9 s wall, setup 10.0 and
+9.8 s, environment 11.5 and 11.3 s. Setup in the `dom` project only 23.7 and 23.4 s wall, setup 4.5 and 4.4 s,
+environment 11.5 s. `vitest run --changed` still picks a touched test in either project.
+
 ## [2026-12] Solo CI: one build job on a pull request, the push is the whole gate
 
 **Status:** in force. The law is the CI bullet of `AGENTS.md` § the gate. **Evidence:** `.github/workflows/ci.yml`, `scripts/ci-workflow.test.mjs`.
@@ -90,6 +110,10 @@ monthly with two npm pull requests at most, and the scheduled scans stay. The ru
 - At phase 0 `build` is the only production build check before the first deploy: nothing else builds a pull request.
 - The commit hook no longer runs the repo-wide oxlint, formatting and type pass (6.0 s warm, measured): the push runs them.
 - The first `build` run on a real pull request sets the new billed-minute figure; the old one is 7 to 8 for `ci.yml` alone.
+- The Playwright browser cache in `verify` is keyed on the installed `@playwright/test` manifest, not on the lock file
+  that every Dependabot pull request changes. A pull request run saves it under its own `refs/pull/<n>/merge` scope,
+  and no run on the default branch writes it, so it hits only on a re-run of the same pull request; a scheduled run
+  on the default branch that installs the browsers and saves this key would be the smallest fix.
 - Revisit when a defect the dropped jobs would have caught reaches the default branch.
 
 ## [2026-11] The harness and its tests live in gatelaw, and a sync copies them
@@ -394,17 +418,20 @@ sentence in the fork checklist; support costs every script a rewrite and a test 
 
 **Status:** in force. **Evidence:** `e2e/support/tsconfig-graph.test.ts`.
 
-**Decision:** the type check covers four projects: the app, the Node scripts, the unit tests and the browser specs
+**Decision:** the type check covers three projects: the app, the Node scripts and configs, and the browser specs
 (`tsconfig.e2e.json`: those specs, their support code and both Playwright configs, which no project checked
-before). Each sets `incremental` and its own `tsBuildInfoFile` in `.tsbuild/` (git-ignored; not under
-`node_modules`, which a clean install empties). The app and Node projects also set `noUncheckedIndexedAccess` and
-`noImplicitOverride`; the unit-test and browser projects inherit them. The test pins one state file per project,
-none under `node_modules`, every `tsconfig.*.json` of the root referenced, and every `e2e/` file inside some
-project.
+before). The unit tests sit in the app project beside the source they test (they import `describe` and the rest from
+`vitest`, so they need no global types) and `vitest.config.ts` in the Node project; a project of its own for them
+extended the app one and read every `src/` file a second time. Each project sets `incremental` and its own
+`tsBuildInfoFile` in `.tsbuild/` (git-ignored; not under `node_modules`, which a clean install empties). The app and
+Node projects also set `noUncheckedIndexedAccess` and `noImplicitOverride`; the browser project inherits them. The
+test pins one state file per project, none under `node_modules`, every `tsconfig.*.json` of the root referenced,
+every `e2e/` file, every unit test and the Vitest config inside some project.
 
 **Measured** (TypeScript 6.0.3, one machine, the ratios matter): a plain `tsc -b` took 3.55 to 3.65 s on every
 run, unchanged tree included. Now 3.7 to 3.9 s cold, 0.08 s unchanged, 0.9 s after touching one e2e file, 2.2 s
-after touching one file under `src/` (app and vitest both read it).
+after touching one file under `src/` (app and vitest both read it; since the vitest project went, the app alone).
+Dropping it took `tsc -b --force` from 4.1 and 4.8 s to 3.2 and 3.1 s (two runs each, load 8 to 12).
 
 **Consequences:**
 
@@ -412,7 +439,7 @@ after touching one file under `src/` (app and vitest both read it).
   it at exit 0 (fresh or old modification time) while `tsc -b --force` exited 2 with the real error. The push
   tiers run the forced check (`typecheck:force`); the iterate chain, the pre-commit hook and `build` keep the
   plain one, so after `npm ci` or a lockfile change an iterate run wants `npx tsc -b --force` once.
-- The locale JSON joined the `include` of the app and unit-test projects. Before that, after a green run,
+- The locale JSON joined the `include` of the app project. Before that, after a green run,
   deleting a used locale key gave exit 0 from a plain `tsc -b` and TS2345 from `tsc -b --force`; listed, the
   plain run fails too. Other inputs outside an include are seen only at the push.
 - The forced run costs 4.0 s against 0.2 s for the plain one (one measurement); only the push tiers pay it.
@@ -1193,7 +1220,7 @@ only `import.meta.env.VITE_WEB_VITALS_ATTRIBUTION` allows dead-code elimination.
 (`path.join(import.meta.dirname, 'tsconfig.json')`): a relative path is read from the directory lint starts in, and
 from any other folder every `@/` import is reported unresolved (`scripts/eslint-resolver.test.mjs`). The resolver
 warns on multiple `project` entries; with one file it sets `references: 'auto'` and follows `tsconfig.app`,
-`tsconfig.node`, `tsconfig.vitest` and `tsconfig.e2e` like `tsc -b`.
+`tsconfig.node` and `tsconfig.e2e` like `tsc -b`.
 
 **Evidence:** https://github.com/Vadymk95/template-1/commit/2838737
 

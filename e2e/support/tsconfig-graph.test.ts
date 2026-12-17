@@ -93,4 +93,19 @@ describe('the tsc -b graph', () => {
 
         expect(expected.filter((name) => !checked.has(name))).toEqual([]);
     });
+
+    // There is no project of its own for the unit tests: they sit in `tsconfig.app.json` with the
+    // source they test, and the config that runs them in `tsconfig.node.json`. A test file or the
+    // config left out of both would be run by Vitest and never type-checked.
+    it('type-checks every unit test and the Vitest config', () => {
+        const checked = new Set(
+            graph().flatMap(({ parsed }) => parsed.fileNames.map((name) => relative(ROOT, name)))
+        );
+        const expected = [
+            ...listFiles('src').filter((name) => /\.(test|spec)\.tsx?$/.test(name)),
+            'vitest.config.ts'
+        ];
+
+        expect(expected.filter((name) => !checked.has(name))).toEqual([]);
+    });
 });
