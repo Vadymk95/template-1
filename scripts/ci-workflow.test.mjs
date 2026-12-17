@@ -65,9 +65,15 @@ const runCommands = (text, id) =>
         .map((line) => /^\s+(?:- )?run: (.+)$/.exec(line)?.[1]?.trim())
         .filter((command) => command !== undefined);
 
-/** True when the job runs gitleaks over git history (the `git` subcommand, not a directory scan). */
+/**
+ * True when the job runs gitleaks over git history (the `git` subcommand, not a directory scan) and
+ * fails on a leak: with `--exit-code 0` the scan can never turn the job red.
+ */
 const scansHistory = (text, id) =>
-    jobBlock(text, id).some((line) => !/^\s*#/.test(line) && /gitleaks"? git\s/.test(line));
+    jobBlock(text, id).some(
+        (line) =>
+            !/^\s*#/.test(line) && /gitleaks"? git\s/.test(line) && /--exit-code 1(\s|$)/.test(line)
+    );
 
 const real = readFileSync(path.join(process.cwd(), WORKFLOW), 'utf8');
 
@@ -166,6 +172,11 @@ describe('the shape checks above notice a broken workflow', () => {
             '"${RUNNER_TEMP}/gitleaks" git --redact --verbose --exit-code 1\n',
             ''
         );
+        expect(scansHistory(text, 'build')).toBe(false);
+    });
+
+    it('a gitleaks run that exits 0 on a leak', () => {
+        const text = breakFact('--verbose --exit-code 1', '--verbose --exit-code 0');
         expect(scansHistory(text, 'build')).toBe(false);
     });
 });
