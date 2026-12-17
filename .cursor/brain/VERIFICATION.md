@@ -8,7 +8,7 @@ everything else points. This file holds the mechanics, the phase table, and the 
 
 `scripts/gate-tiers.json` `"phase"` decides; `scripts/verify-push.mjs` dispatches; the skip is printed
 on every phase-0 push. `GATE_PHASE=full` overrides per run (how gate machinery itself is pushed): it runs every stage, but Prettier still reads `.prettiercache`, so it is not
-a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). CI always runs the full chain — the phase gates only the LOCAL hook.
+a clean run (`rm -f .prettiercache && GATE_PHASE=full git push` is; CI starts without the cache). The phase gates only the LOCAL hook: from phase 1 the push is the whole gate, and CI runs only the clean-checkout `build` job for a pull request (and the `verify:ci` chain for a Dependabot one; law: `AGENTS.md` § the gate, the CI bullet).
 
 The harness's own tests live in gatelaw, not here: `.gatelaw.json` lists the scripts `gatelaw sync` copied in and the tests it removed.
 The three that scan every file under `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`) are synced copies, so they still run here.
@@ -22,7 +22,8 @@ tests that split, and the guards over this repository's configs.
 | production build in the gate | no | the FIRST DEPLOY: flip `"phase": 1` in its own commit |
 | the checks that read the built artefact | no | same flip — they measure a built artefact |
 | prod-mode e2e (`vite preview`) | no | same flip — a prod boundary now exists |
-| dev-server smoke (content variance) | CI `dev-smoke` job, every PR | unchanged by phases |
+| dev-server smoke (content variance) | no | the same flip: `verify:full` runs it, with every browser engine |
+| clean-checkout build and secret scan | CI `build` job, every pull request | unchanged by phases |
 | mutation score | weekly CI | unchanged by phases |
 
 Measured here (`.gate-trace.log`, 2026-09-06 / 2026-09-11): a phase-0 push 16-26 s; the full chain
@@ -110,13 +111,14 @@ lets the next run stop it, but only when the recorded start time and command pro
       scratch script there would otherwise red the chain.
 - **`npm run verify`** — every **offline** check. Stage order: `scripts/gate-tiers.json`; the superset
   rule and the push/CI split: `AGENTS.md` § the gate; why: `DECISIONS.md` § The gate is `verify`.
-- **`npm run verify:ci`** — the CI gate, and the push from phase 1. Its network-bound checks need
+- **`npm run verify:ci`** — what a Dependabot pull request runs in CI, and the heart of the push from phase 1. Its network-bound checks need
   the network, which is why they are not inside `verify`: an offline implementer can still run the complete offline gate.
-- **`npm run verify:full`** — predicts the whole CI pipeline, the dev-smoke job included. `smoke:dev` measures the content-variance
+- **`npm run verify:full`** — the whole gate: the CI gate chain plus the dev smoke. `smoke:dev` measures the content-variance
   fixture, which is mounted only under `import.meta.env.DEV` and therefore unreachable from the
   `vite preview` run inside `verify`. It needs a second server on its own port, so it is not in
-  `verify`; CI runs it as its own `dev-smoke` job, mandatory on every PR. Run `verify:full` locally
-  before a PR that touched a shared UI primitive, the layout shell, or `src/index.css`.
+  `verify`; the push runs it from phase 1, after the `verify:ci` chain, with every browser engine on and a worker cap
+  on each Playwright stage (`scripts/verify-push.mjs`). Nobody runs it by hand: `GATE_PHASE=full git push` runs it
+  once at phase 0, before a PR that touched a shared UI primitive, the layout shell, or `src/index.css`.
 
 ## After a red push: re-run only what failed
 
@@ -206,13 +208,15 @@ The rule: `AGENTS.md` § Critical rules › Content variance. Why and what it fo
 
 ## Pre-commit vs the gate
 
-Pre-commit is **repo-scoped**, not staged-scoped: `lint-staged` fixes and re-stages the staged set, then
-the hook runs the cheap checks (the list is `.husky/pre-commit`) over the whole repo and refuses the commit if
-any fails. Why the repo-wide pass exists: `DECISIONS.md` § The gate is `verify` ("Pre-commit is repo-scoped"). Remedy on
-refusal: `npm run fix && git add -u`.
+Pre-commit is **staged-scoped**: `lint-staged` fixes and re-stages the staged set, the sibling gate below checks it,
+and `docs:check` runs when the staged set touches docs. There is no repo-wide pass: oxlint, formatting and types are
+the first stages of the push gate, so drift that survives a partly staged file is caught there, once (timed on 2026-12-17 with
+a warm incremental cache, those three stages took 0.2 s, 1.8 s and 4.0 s: 6.0 s in all). Remedy for a red push: `npm run fix && git add -u`.
 
 The same hook blocks a staged `src` logic file with no co-located `*.test.*`
-(`scripts/check-test-siblings.mjs`). It inspects only staged files, so it ratchets forward rather than
+(`scripts/check-test-siblings.mjs`). Logic means a `.ts` file: a `.tsx` page or component needs none (`siblings` in
+`scripts/gate-tiers.json`; the existing tests stay, they pin behaviour), while hooks, stores, libs, schemas and
+API files stay `.ts` and stay required. It inspects only staged files, so it ratchets forward rather than
 demanding a retroactive sweep. The first commit of a repository (no HEAD yet) is not judged, as in range mode with no
 base. A sibling counts only when it is in the index, never when it merely sits on disk. The
 same check runs over the whole branch inside `verify` and `verify:scaffold`, so CI and the push in either phase reach it
@@ -220,12 +224,11 @@ same check runs over the whole branch inside `verify` and `verify:scaffold`, so 
 `--no-verify` commit is caught at the push. It proves a test EXISTS, never that it is any good — that is what the
 mutation check in `.cursor/rules/agent-pipeline.mdc` §4.1a is for.
 
-Its barrel exemption is spelled `index.ts`, never `index.tsx`, and the difference is load-bearing: in
-this template `index.ts` is a `lazy()` re-export while `index.tsx` IS the component. The looser spelling
-exempted all 11 components under `src/components/**` from the gate, six of which had no test anywhere. A
-component written as `Dir/index.tsx` is satisfied by `Dir/Dir.test.tsx`, matching the convention the
-existing components already follow — and only by that name, so a test for a different module in the same
-folder does not count.
+Its barrel exemption is spelled `index.ts`, never `index.tsx`: in this template `index.ts` is a `lazy()`
+re-export while `index.tsx` IS the component. Components are exempt as a class now (every `.tsx`), a deliberate
+choice to stop asking for a render test per component, and the barrel spelling stays so a `.ts` file never
+passes as a barrel by accident. A component written as `Dir/index.tsx` is satisfied by `Dir/Dir.test.tsx` when
+a test exists, and only by that name.
 
 ---
 

@@ -206,7 +206,7 @@ npm install date-fns
 
 ## 11. CI/CD Enhancements
 
-Current CI covers: the full `verify:ci` chain (stages: `scripts/gate-tiers.json`) plus the `dev-smoke`, `cross-browser`, security and weekly mutation jobs.
+Current CI covers: a `build` job on a pull request (clean build, bundle budget, secret scan), the `verify:ci` chain (stages: `scripts/gate-tiers.json`) for a Dependabot pull request only, and the scheduled security and mutation jobs. The whole gate runs in the push.
 
 **Add for production:**
 

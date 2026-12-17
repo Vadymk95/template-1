@@ -2,8 +2,8 @@
 /**
  * fork:init — the local half of fork day, in one command, run once.
  *
- * Why it exists: a fork arrives with the template's name, title, version, release bootstrap and
- * decision history, and the README asked for a list of file edits to change that. Most of them are
+ * Why it exists: a fork arrives with the template's name, title, version and decision history,
+ * and the README asked for a list of file edits to change that. Most of them are
  * checked by nothing, so a fork that skipped one kept the template's identity unnoticed, and the
  * step "start your own DECISIONS.md" was unsafe by hand: other docs point into its entries by heading
  * and `docs:check` fails the pointer that outlives its entry.
@@ -15,8 +15,7 @@
  *              `--holder` is given. The list lives in `identitySpots`; each spot must match exactly
  *              the number of times written there, or the run refuses before writing anything (a
  *              template that drifted from this script is a refusal, not a half rename).
- *   release    version `0.1.0` in the manifest, the lockfile root and the release manifest, an empty
- *              changelog, `bootstrap-sha` at the fork's current commit.
+ *   version    `0.1.0` in the manifest and the lockfile root, and an empty changelog.
  *   origin     `.template-origin.json`: the template's name, version and commit. Its presence is how
  *              a second run is refused.
  *   decisions  `DECISIONS.md` starts over (header, empty index, a pointer at the template's version),
@@ -27,8 +26,8 @@
  *              stay). The tree is written and removed first and `docs:check` judges that final
  *              tree; if it is red the command is put back whole, so a red run never leaves half of
  *              it. The refusal on `.template-origin.json` stays for a script copied back.
- *   --private  the `codeql` job and its required check leave together (a private repository without
- *              a code-scanning licence); every other CodeQL file stays.
+ *   --private  the `codeql` job leaves (a private repository without a code-scanning licence); the
+ *              ruleset never names it, and every other CodeQL file stays.
  * Then it runs `docs:check` in the fork and prints what is left: the GitHub commands, in order, and
  * the choices only a person can make. It does NOT remove the template seeds: they are live components
  * and gate fixtures, and removing them is the fork's own graduation step (TEMPLATE_SEEDS.md).
@@ -56,7 +55,6 @@ const SELF_FILES = ['scripts/fork-init.mjs', 'scripts/fork-init.test.mjs'];
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 const NAME_MAX_LENGTH = 214;
 const CODEQL_JOB = 'codeql';
-const CODEQL_CONTEXT = 'CodeQL';
 const CONTROL_CHARACTERS = /\p{Cc}/u;
 const CAPTURE = ['ignore', 'pipe', 'pipe'];
 // A child `git` must answer for the directory it runs in, not for a repository a hook exported.
@@ -193,13 +191,6 @@ const identitySpots = ({ old, next }) => {
             note: `version restarts at ${FIRST_VERSION}`
         },
         {
-            file: '.release-please-manifest.json',
-            pattern: literal(`".": "${old.version}"`),
-            count: 1,
-            to: `".": "${FIRST_VERSION}"`,
-            note: `release manifest restarts at ${FIRST_VERSION}`
-        },
-        {
             file: 'index.html',
             pattern: literal(`<title>${old.title}</title>`),
             count: 1,
@@ -290,29 +281,8 @@ const removeJob = (text, job) => {
     return lines.join('\n');
 };
 
-const removeCodeqlCheck = (text) => {
-    const kept = text
-        .split('\n')
-        .filter(
-            (line) =>
-                !new RegExp(`^\\s*\\{ "context": "${CODEQL_CONTEXT}[^"]*" \\},?\\s*$`).test(line)
-        );
-    if (kept.length === text.split('\n').length) {
-        throw new Refusal('.github/ruleset.json has no required check for CodeQL');
-    }
-    const result = kept.join('\n');
-    try {
-        JSON.parse(result);
-    } catch {
-        throw new Refusal(
-            '.github/ruleset.json would not stay valid JSON without its CodeQL entry'
-        );
-    }
-    return result;
-};
-
 // The fork keeps the list of what its owner decides and a line on where it came from.
-const FORK_README_INTRO = `This fork started from a template: \`${ORIGIN_FILE}\` names the template, its version and its commit. The one-time edits (name, title, version, release start, decision history) are done, and the command that made them is gone. These are yours to decide:`;
+const FORK_README_INTRO = `This fork started from a template: \`${ORIGIN_FILE}\` names the template, its version and its commit. The one-time edits (name, title, version, decision history) are done, and the command that made them is gone. These are yours to decide:`;
 
 const applyCount = (text, { pattern, count, to, file }) => {
     const found = [...text.matchAll(pattern)].length;
@@ -339,16 +309,6 @@ export const buildPlan = ({ root, options, old, head }) => {
     }
     put('CHANGELOG.md', '# Changelog\n', 'changelog restarts empty');
     put(
-        'release-please-config.json',
-        applyCount(load('release-please-config.json'), {
-            file: 'release-please-config.json',
-            pattern: /("bootstrap-sha": ")[0-9a-f]{40}(")/g,
-            count: 1,
-            to: (_match, before, after) => `${before}${head}${after}`
-        }),
-        'bootstrap-sha at the fork’s current commit'
-    );
-    put(
         ORIGIN_FILE,
         `${JSON.stringify({ template: old.name, version: old.version, commit: head }, null, 4)}\n`,
         'origin record: template name, version, commit'
@@ -366,8 +326,6 @@ export const buildPlan = ({ root, options, old, head }) => {
     if (options.private) {
         const workflow = '.github/workflows/security.yml';
         put(workflow, removeJob(load(workflow), CODEQL_JOB), 'CodeQL job removed (--private)');
-        const ruleset = '.github/ruleset.json';
-        put(ruleset, removeCodeqlCheck(load(ruleset)), 'CodeQL required check removed (--private)');
     }
     return [...contents].map(([file, content]) => ({ file, content, notes: notes.get(file) }));
 };
@@ -424,18 +382,17 @@ export const remainingSteps = ({ repo, branch, version, private: isPrivate }) =>
     '1. Review the result and commit it as one commit, then push:',
     `     git add -A && git commit -m "chore: start from template v${version}"`,
     '2. GitHub: enable Actions in the Actions tab (a fork starts with workflows disabled).',
-    '3. GitHub: let Actions open the release pull request (or set the RELEASE_PLEASE_TOKEN secret',
-    '   to a personal access token instead and skip the command):',
-    `     gh api --method PUT repos/${repo}/actions/permissions/workflow -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true`,
-    '4. GitHub: create the label the gate-integrity check needs once:',
+    '3. GitHub: create the label the gate-integrity check needs once:',
     `     gh label create gate-change --repo ${repo} --description "Reviewed change to a gate file"`,
-    '5. Open one pull request and wait until every check has reported once. Only THEN post the',
+    '4. Open one pull request and wait until every check has reported once. Only THEN post the',
     '   ruleset: a required check that never reported is Pending forever and blocks every pull request.',
     `     gh api --method POST repos/${repo}/rulesets --input .github/ruleset.json`,
     `     gh api repos/${repo}/rules/branches/${branch}`,
-    '   The default branch must be main or master, or the branches: filters of ci.yml, release.yml',
-    '   and security.yml need your branch name.',
-    `6. GitHub settings that are only switches: secret scanning, push protection, Dependabot alerts${isPrivate ? '' : ', CodeQL'}.`,
+    '   A private repository on GitHub Free takes no ruleset: the post fails, and a Dependabot pull',
+    '   request is merged by hand once its checks are green.',
+    '   The default branch must be main or master, or the branches: filters of ci.yml and security.yml',
+    '   need your branch name.',
+    `5. GitHub settings that are only switches: secret scanning, push protection, Dependabot alerts${isPrivate ? '' : ', CodeQL'}.`,
     '   A team fork also adds a CODEOWNERS file over the paths in scripts/gate-files.json and turns',
     '   on required code-owner review.',
     '',

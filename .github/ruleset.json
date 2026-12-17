@@ -28,12 +28,8 @@
                 "strict_required_status_checks_policy": false,
                 "do_not_enforce_on_create": false,
                 "required_status_checks": [
-                    { "context": "validate (24.x)" },
-                    { "context": "Secret scan (gitleaks)" },
-                    { "context": "cross-browser" },
-                    { "context": "dev-smoke" },
-                    { "context": "CodeQL (JavaScript / TypeScript) (javascript-typescript)" },
-                    { "context": "Workflow audit (zizmor)" },
+                    { "context": "build" },
+                    { "context": "verify" },
                     { "context": "gate-integrity" }
                 ]
             }

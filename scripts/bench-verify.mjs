@@ -190,10 +190,18 @@ const readVerifyScript = () => {
     return resolveScript(manifest.scripts, 'verify');
 };
 
-/** `expandSteps` then `runSteps`; a script that cannot be expanded is a verdict line and exit 1. */
-export const runScript = (scripts, target, options = {}) => {
+/** `expandSteps` (each step through `mapStep`, when given) then `runSteps`; a script that cannot be expanded is a verdict line and exit 1. */
+export const runScript = (
+    scripts,
+    target,
+    { mapStep = (step) => step, before = [], ...options } = {}
+) => {
     try {
-        return runSteps(expandSteps(scripts, target), { target, ...options });
+        // `before` steps run first and are not mapped: they are the caller's own, not the script's.
+        return runSteps([...before, ...expandSteps(scripts, target).map(mapStep)], {
+            target,
+            ...options
+        });
     } catch (error) {
         console.error(`✖ ${target}: ${error.message}`);
         return 1;

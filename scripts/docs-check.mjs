@@ -1921,77 +1921,6 @@ export const budgetReport = ({
     };
 };
 
-const DORMANT_DEFAULTS = { pushP90Seconds: 120, iterateSeconds: 60, redPushes: 5 };
-/** A threshold from gate-tiers.json when it is a positive number, else the default (a missing or unusable key means the default). */
-const thresholdOr = (value, fallback) =>
-    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
-
-/**
- * Tools that sleep until a measurement says they are worth building announce themselves here, from
- * the same trace rows and the same window as `budgetReport`. Report only: a line never fails
- * docs:check. Each line prints while its trigger holds, and none prints before `minRuns` green
- * pushes exist. A threshold is a default here; `dormantPushP90Seconds` and `dormantRedPushes`
- * (moments.push) and `dormantIterateSeconds` (moments.iterate) in a template's own gate-tiers.json
- * override it.
- */
-export const dormantReport = ({
-    rows,
-    pushLabel,
-    iterateLabel = 'verify:iter',
-    phase,
-    budgetWindow = 0,
-    minRuns = 8,
-    pushMoment = {},
-    iterateMoment = {}
-}) => {
-    const pushP90Seconds = thresholdOr(
-        pushMoment.dormantPushP90Seconds,
-        DORMANT_DEFAULTS.pushP90Seconds
-    );
-    const iterateSeconds = thresholdOr(
-        iterateMoment.dormantIterateSeconds,
-        DORMANT_DEFAULTS.iterateSeconds
-    );
-    const redPushes = thresholdOr(pushMoment.dormantRedPushes, DORMANT_DEFAULTS.redPushes);
-    const lines = [];
-    const windowOf = (list) => (budgetWindow > 0 ? list.slice(-budgetWindow) : list);
-    const seconds = (ms) => (ms / 1000).toFixed(1);
-
-    const greenPushes = windowOf(greenRuns(rows, pushLabel, phase));
-    if (greenPushes.length >= minRuns) {
-        const p90 = percentile90(greenPushes.map((row) => row.durationMs));
-        if (p90 / 1000 >= pushP90Seconds) {
-            lines.push(
-                `ACT dormant: a test result cache, then per-folder entries — the green "${pushLabel}" push p90 is ${seconds(p90)}s over the last ${String(greenPushes.length)} runs, past the ${String(pushP90Seconds)}s line. Measure before building: the share of pushes that re-run the same tree (at least 30% before a cache is worth it), or raise dormantPushP90Seconds in scripts/gate-tiers.json with a reason`
-            );
-        }
-        const start = rows.indexOf(greenPushes[0]);
-        const red = rows.filter(
-            (row, index) =>
-                index >= start &&
-                row.label === pushLabel &&
-                row.exitCode !== '0' &&
-                row.failedStep !== ''
-        );
-        if (red.length >= redPushes) {
-            lines.push(
-                `ACT dormant: a flake re-run and a commit set — ${String(red.length)} red "${pushLabel}" pushes in the window record a failed step, past the ${String(redPushes)} line. Measure before building: which steps failed and whether a re-run turned them green, or raise dormantRedPushes in scripts/gate-tiers.json with a reason`
-            );
-        }
-    }
-
-    const iterRuns = windowOf(
-        rows.filter((row) => row.label === iterateLabel && row.exitCode === '0')
-    );
-    const slowest = Math.max(0, ...iterRuns.map((row) => row.durationMs));
-    if (iterRuns.length >= minRuns && slowest / 1000 >= iterateSeconds) {
-        lines.push(
-            `ACT dormant: a related-count guard — a green "${iterateLabel}" run took ${seconds(slowest)}s among its last ${String(iterRuns.length)}, past the ${String(iterateSeconds)}s line. Measure before building: how many tests that run selected, or raise dormantIterateSeconds in scripts/gate-tiers.json with a reason`
-        );
-    }
-    return lines;
-};
-
 /*
  * The gate chain lives in ONE readable place, `checks.<name>.chain` in scripts/gate-tiers.json, and
  * package.json stays the only definition of what runs. The chain is derived from the script, never
@@ -2860,17 +2789,6 @@ export const run = ({ root, today }) => {
                   baselineMs
               });
 
-    const dormant = dormantReport({
-        rows,
-        pushLabel,
-        iterateLabel: tiers.moments?.iterate?.expected?.[0] ?? 'verify:iter',
-        phase,
-        budgetWindow,
-        minRuns,
-        pushMoment,
-        iterateMoment: tiers.moments?.iterate ?? {}
-    });
-
     if (budget.baselineMs !== null && budget.baselineMs !== baselineMs) {
         writeFileSync(
             baselinePath,
@@ -2878,7 +2796,7 @@ export const run = ({ root, today }) => {
         );
     }
 
-    return { findings, budget, notes, skipped, dormant };
+    return { findings, budget, notes, skipped };
 };
 
 /** What a run without a finding vouches for, as its summary line names it; `run` lists the ones it skipped. */
@@ -2905,7 +2823,7 @@ const main = () => {
     const root = rootFlag === -1 ? process.cwd() : path.resolve(argv[rootFlag + 1]);
     const weekly = argv.includes('--weekly');
     const today = new Date().toISOString().slice(0, 10);
-    const { findings, budget, notes, skipped, dormant } = run({ root, today });
+    const { findings, budget, notes, skipped } = run({ root, today });
     const gatelaw = checkGatelaw(root);
     findings.push(...gatelaw.findings);
     notes.push(...gatelaw.notes);
@@ -2913,7 +2831,6 @@ const main = () => {
     console.log(`docs:check${weekly ? ' (weekly)' : ''}`);
     // A line that asks a person to act starts at the margin, so a scan for `ACT` finds it.
     console.log(budget.message.startsWith('ACT ') ? budget.message : `  ${budget.message}`);
-    for (const line of dormant) console.log(line);
     for (const note of notes) console.log(`  ${note}`);
     for (const finding of findings) console.log(`  ✖ ${finding}`);
     if (findings.length === 0) {

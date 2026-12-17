@@ -102,8 +102,8 @@ To update after MSW upgrade: `npx msw init public/`.
 
 ## CI / Supply chain
 
-- The gate, its moments and phases: `AGENTS.md` § Commands / the gate; CI = `.github/workflows/ci.yml` (one `verify:ci` step + `dev-smoke` + `cross-browser`), `security.yml`, `mutation.yml`.
-- Dependencies: `.github/dependabot.yml` (weekly, cooldown, holds listed in `scripts/version-holds.json`).
+- The gate, its moments and phases: `AGENTS.md` § Commands / the gate; CI = `.github/workflows/ci.yml` (a build job on a pull request, a verify job on a Dependabot one), `security.yml` (weekly, plus the workflow audit), `mutation.yml`.
+- Dependencies: `.github/dependabot.yml` (monthly, cooldown, holds listed in `scripts/version-holds.json`).
 
 ## Layout invariants and content variance
 

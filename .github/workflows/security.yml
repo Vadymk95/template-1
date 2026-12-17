@@ -2,12 +2,26 @@ name: Security
 
 # WHERE THIS WORKS — read before forking into a private repo.
 #
+# This workflow is the scheduled half of the security checks. A pull request gets its secret scan from
+# the `build` job of ci.yml (the same pinned install and command), and only a pull request that changes
+# `.github/**` runs the workflow audit here; a push to the default branch starts nothing, because the
+# pull request that carried it was already scanned. `gitleaks` and `codeql` run on the weekly schedule
+# and by hand (`workflow_dispatch`).
+#
 # `gitleaks` works anywhere: it runs the scanner itself and fails the job on a
-# finding, independent of any GitHub feature or plan. On a pull request the action
-# also lists the PR's commits through the API (`GET /pulls/{n}/commits`), which a
-# private repo answers only to a token with `pull-requests: read`; the job below
-# grants it. (One caveat: the action asks for a GITLEAKS_LICENSE when the repo is
-# owned by an ORGANISATION; a personal account needs nothing.)
+# finding, independent of any GitHub feature or plan. The job runs the gitleaks binary
+# directly over the whole history, and does not use gitleaks-action.
+# The action scans only a commit range: on a pull request it lists the PR's commits
+# through the API without paging, so it sees the first 30 and never looks past the
+# 30th; a PR with more commits goes through green with the rest unscanned. The range
+# also starts at the PR's first commit's parent, so a root commit (no parent) makes git
+# fail and the job goes red having scanned nothing. A fork batches many commits
+# into one PR, so the binary reads every commit and needs no GitHub API call, no token
+# and no licence key.
+#
+# To bump gitleaks, change `GITLEAKS_VERSION` and `GITLEAKS_SHA256` of the install step
+# here and in ci.yml together: the SHA-256 is the `linux_x64` line of that release's
+# `gitleaks_<version>_checksums.txt`. The step refuses the tarball on a mismatch.
 #
 # `codeql` needs GitHub **code scanning** enabled, which is free on PUBLIC repos
 # and a paid add-on on private ones. This repository is public, so it works as
@@ -17,33 +31,36 @@ name: Security
 # A private fork therefore has to either enable Advanced Security for the repo, or
 # delete the `codeql` job below and keep `gitleaks`. Do not "fix" a red CodeQL job
 # by weakening the workflow — it is a plan boundary, not a configuration mistake.
+#
+# `zizmor` audits the workflow files themselves and works anywhere: it needs no code
+# scanning (findings print as annotations on the run, nothing is uploaded) and no
+# secret. It fails the job on a finding of medium severity or above.
 
 on:
     pull_request:
         branches: [main, master]
-    push:
-        branches: [main, master]
+        paths: ['.github/**']
     schedule:
         # Sunday 06:00 UTC — weekly catch-up scan picks up CVEs published mid-week.
         - cron: '0 6 * * 0'
+    workflow_dispatch:
 
 permissions:
     contents: read
 
-# Avoid duplicate runs when a branch push triggers a PR.
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+    cancel-in-progress: true
 
 jobs:
     gitleaks:
         name: Secret scan (gitleaks)
+        # The pull request's own scan is in ci.yml; this job is the weekly full-history one.
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
         timeout-minutes: 10
         permissions:
             contents: read
-            # The action lists a pull request's commits; without this a private repo answers 403.
-            pull-requests: read
         steps:
             - name: Checkout (full history)
               uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,18 +69,30 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - name: Run gitleaks
-              # SHA-pinned — tags are mutable and have been retargeted in supply-chain
-              # attacks (tj-actions, 2025); Dependabot's github-actions ecosystem keeps
-              # this fresh.
-              uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+            - name: Install gitleaks
+              # The official release tarball, held to a pinned SHA-256 before anything is
+              # extracted: a tag can be retargeted, a checksum cannot. Only the binary is
+              # extracted. Bump both env values together (see the header comment).
+              shell: bash
               env:
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  # Fail the job on any finding (default already, but explicit).
-                  GITLEAKS_EXIT_CODE: 1
+                  GITLEAKS_VERSION: 8.30.1
+                  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+              run: |
+                  curl --fail --silent --show-error --location --output "${RUNNER_TEMP}/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+                  echo "${GITLEAKS_SHA256}  ${RUNNER_TEMP}/gitleaks.tar.gz" | sha256sum --check
+                  tar --extract --gzip --file "${RUNNER_TEMP}/gitleaks.tar.gz" --directory "${RUNNER_TEMP}" gitleaks
+
+            - name: Run gitleaks
+              # No `--log-opts`: every commit of the checkout. A finding
+              # exits 1 and fails the job; the secret itself is redacted in the log.
+              shell: bash
+              run: |
+                  "${RUNNER_TEMP}/gitleaks" git --redact --verbose --exit-code 1
 
     codeql:
         name: CodeQL (JavaScript / TypeScript)
+        # Scheduled and by hand: it needs code scanning, and a pull request pays for the build job only.
+        if: github.event_name != 'pull_request'
         runs-on: ubuntu-latest
         timeout-minutes: 20
         permissions:

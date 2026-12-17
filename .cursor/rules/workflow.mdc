@@ -20,8 +20,6 @@ Gate by **risk, not LOC** (surface, reasoning, reversibility: the highest axis s
 
 **FORBIDDEN**: changing an existing contract or entering a danger zone before approval. In autonomous agent sessions this means a written plan and an explicit user approval checkpoint before implementation, never skipping straight to code.
 
-For work of two or more slices the approval is the non-author PR review of `SPEC.md` / `PLAN.md` (`AGENTS.md` › Before code); the table is the chat-level gate below that size. A plan is `.cursor/<feature-slug>/PLAN.md`, copied from `.cursor/templates/PLAN.md`; plan before implementing, and confirm it when the table requires it.
-
 ## Implementation Workflow
 
 The steps are in `agent-pipeline.mdc` (Discover → Simulate → Execute → Verify → Brain Sync → Confidence); the Approve step sits between Simulate and Execute and is § The Approval Law above. Test-first inside Execute: `test-driven-development.mdc` (strict TDD for logic, hybrid for UI).
@@ -34,7 +32,7 @@ The steps are in `agent-pipeline.mdc` (Discover → Simulate → Execute → Ver
 
 ## Post-Edit Verification
 
-After every change run `agent-pipeline.mdc` § 4.1 (the iterate command) and fix what it finds before the next batch; `agent-pipeline.mdc` § 4.1a is the integrity checklist. Never commit code with lint, type or formatting errors, or code that violates the repo's layer rules.
+After every change run `agent-pipeline.mdc` § 4.1 (the iterate command) and fix what it finds before the next batch.
 
 ## Runtime orchestration versus pure computation (mandatory split)
 
@@ -44,6 +42,4 @@ After every change run `agent-pipeline.mdc` § 4.1 (the iterate command) and fix
 
 ## Git Commits and Pushes
 
-- **Before committing: the iterate command, green.** The pre-commit hook enforces the commit moment; the pre-push hook owns the push moment, phase-aware. Do NOT run the gate command or a fuller variant by hand; the tier law is `AGENTS.md` § The tier law and is not restated here. Individual scripts (one stage, one test file) are drill-downs on a specific failure, and none replaces the tiers.
 - **Message**: `type(scope): description` (scope optional), header of at most 96 characters, English, imperative mood ("add", not "added"), no Co-authored-by tags. The types and the rules are the repo's commit-message config, which the commit-message hook enforces (the format is also in `AGENTS.md`).
-- **Before pushing**: all checks pass, `git status` and `git diff` reviewed for unintended changes, no `console.log` in production code, and the message follows the commit-message config.
