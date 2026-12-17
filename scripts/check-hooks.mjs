@@ -80,7 +80,9 @@ if (prefix !== '') {
     process.exit(1);
 }
 
+// One line, never silence: a skipped check that prints nothing reads as a passed one in the CI log.
 if (process.env.CI) {
+    console.log('check-hooks skipped: CI is set, and git hooks are a developer-machine install.');
     process.exit(0);
 }
 
@@ -88,7 +90,7 @@ const expected = resolve(process.cwd(), '.husky/_');
 
 if (!existsSync(expected)) {
     console.error('Git hooks are not installed (lifecycle scripts are disabled by .npmrc).');
-    console.error('Run once after cloning: npm run prepare');
+    console.error('Run once after cloning or adding a git worktree: npm run prepare');
     process.exit(1);
 }
 
@@ -109,7 +111,7 @@ if (missing.length > 0) {
         `Git hooks are not installed: .husky/_ has no hook file for ${missing.join(', ')}.`
     );
     console.error('git skips a hook that has no executable file there, silently.');
-    console.error('Run once after cloning: npm run prepare');
+    console.error('Run once after cloning or adding a git worktree: npm run prepare');
 }
 
 if (notExecutable.length > 0) {

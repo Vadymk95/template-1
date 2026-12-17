@@ -14,6 +14,8 @@ tier law stay in `AGENTS.md`. The numbers below were measured in a fork: startin
   operator.
 - Start the lane's session inside its worktree or a folder that holds it: a session started elsewhere
   loads none of the worktree's instruction files or path rules, even as an added folder (0 of 12 runs).
+- A new worktree has no git hooks (git ignores the generated hook folder), so the brief's first command
+  in it is `npm run prepare`; the hook check stays red until then.
 - Change no package. If one looks necessary, stop that item and report the package and version.
 - Name the worker cap the lane's test commands carry and the load check it runs before anything heavy.
 - An item that tightens a page-level check names who fixes what it turns red.

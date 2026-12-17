@@ -75,6 +75,34 @@ const scansHistory = (text, id) =>
             !/^\s*#/.test(line) && /gitleaks"? git\s/.test(line) && /--exit-code 1(\s|$)/.test(line)
     );
 
+/** The `key:` of the step named `name` in the job, or undefined. */
+const stepKey = (text, id, name) => {
+    const lines = jobBlock(text, id);
+    const start = lines.findIndex((line) => line.trim() === `- name: ${name}`);
+    if (start === -1) return undefined;
+    const end = lines.findIndex((line, index) => index > start && /^ {12}- /.test(line));
+    const own = lines.slice(start, end === -1 ? lines.length : end);
+    return /^\s+key: (.+)$/m.exec(own.join('\n'))?.[1];
+};
+
+/**
+ * True when the Playwright browser cache in `verify` is keyed on the installed @playwright/test, and
+ * not on a hash of the whole lock file. The job runs only for Dependabot pull requests and each one
+ * changes the lock file, so a lock-file key can never hit. The install step has to come first: the
+ * hash reads a file `npm ci` creates.
+ */
+const cacheKeyedOnPlaywrightVersion = (text) => {
+    const key = stepKey(text, 'verify', 'Cache Playwright browsers') ?? '';
+    const job = jobBlock(text, 'verify').join('\n');
+    const install = job.indexOf('run: npm ci');
+    return (
+        key.includes("hashFiles('node_modules/@playwright/test/package.json')") &&
+        !key.includes('package-lock.json') &&
+        install !== -1 &&
+        install < job.indexOf('- name: Cache Playwright browsers')
+    );
+};
+
 const real = readFileSync(path.join(process.cwd(), WORKFLOW), 'utf8');
 
 describe('ci.yml', () => {
@@ -110,6 +138,10 @@ describe('ci.yml', () => {
 
     it('runs the CI gate chain in verify', () => {
         expect(runCommands(real, 'verify')).toContain(CI_GATE_STEP);
+    });
+
+    it('keys the Playwright browser cache on the locked @playwright/test version', () => {
+        expect(cacheKeyedOnPlaywrightVersion(real)).toBe(true);
     });
 
     it('cancels a superseded run of the same pull request', () => {
@@ -173,6 +205,23 @@ describe('the shape checks above notice a broken workflow', () => {
             ''
         );
         expect(scansHistory(text, 'build')).toBe(false);
+    });
+
+    it('a Playwright cache keyed on the whole lock file', () => {
+        const text = breakFact(
+            "hashFiles('node_modules/@playwright/test/package.json')",
+            "hashFiles('package-lock.json')"
+        );
+        expect(cacheKeyedOnPlaywrightVersion(text)).toBe(false);
+    });
+
+    it('a Playwright cache read before the dependencies are installed', () => {
+        // `build` installs the same way, so the line is changed in `verify` only.
+        const [head, tail] = breakFact('\n    verify:\n', '\n    verify:\n').split(
+            '\n    verify:\n'
+        );
+        const text = `${head}\n    verify:\n${tail.replace('run: npm ci --ignore-scripts', 'run: npm run lint')}`;
+        expect(cacheKeyedOnPlaywrightVersion(text)).toBe(false);
     });
 
     it('a gitleaks run that exits 0 on a leak', () => {

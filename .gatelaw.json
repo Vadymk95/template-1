@@ -1,6 +1,6 @@
 {
     "kit": "gatelaw",
-    "commit": "3281f1753de086fa1841f48b820a6688cb826b65",
+    "commit": "528ec682826fe2ec9a25b910ce61a0b06b56e105",
     "profile": "spa",
     "files": {
         ".cursor/commands/docs.md": {
@@ -40,7 +40,7 @@
             "mode": "100644"
         },
         ".cursor/templates/LANE.md": {
-            "sha256": "ab833ff743227376aacf156bd1d4b2608f9abf23a7d661438759dc2fab8997ba",
+            "sha256": "0b66a5489a776bc22517e879f34c7811420aa0cf2a7bfa5c4141a44cfd01ebdb",
             "mode": "100644"
         },
         ".cursor/templates/PLAN.md": {
@@ -80,7 +80,7 @@
             "mode": "100644"
         },
         "scripts/check-hooks.mjs": {
-            "sha256": "f927977fbd7b4234c8fdc443bc2f866a6177e37669796edaca3acc8cf0f682fd",
+            "sha256": "2d08f20154267da20eb0be5e12157bbd5f67e4537ef0ce29456f00c68ebbf2b4",
             "mode": "100644"
         },
         "scripts/check-lock-age.mjs": {
@@ -116,7 +116,7 @@
             "mode": "100644"
         },
         "scripts/docs-check.mjs": {
-            "sha256": "bec01bae20d18703db0ec6aef653ac5829d111bf18ae7aa9ba257e1556457854",
+            "sha256": "09298776e97cd1e0fc5b7ab4a55c12b3257ca400a7d58ce71e9efcedab085326",
             "mode": "100644"
         },
         "scripts/docs-trigger.mjs": {
@@ -144,7 +144,7 @@
             "mode": "100644"
         },
         "scripts/is-entry-point.test.mjs": {
-            "sha256": "0b2d475aa7b3e9dfc3b5fa8689178c4dff8839deaa47862c4b9576e37785c6e6",
+            "sha256": "8e6e7ab73e3637962bdaf87942f6a339d1d652086909842c6352972d9210fe9b",
             "mode": "100644"
         },
         "scripts/lint-changed.mjs": {
@@ -156,7 +156,7 @@
             "mode": "100644"
         },
         "scripts/output-limits.test.mjs": {
-            "sha256": "4a1f00a6622e4a355eb76812838d959aca60c1cd9beac78dd3ae48e9c033ea59",
+            "sha256": "cfaad2ea5027c3d1595620a6b65c0ff7786a36f9a819affd287df1090baf7783",
             "mode": "100644"
         },
         "scripts/probe.mjs": {
@@ -172,7 +172,7 @@
             "mode": "100644"
         },
         "scripts/self-test-capture.test.mjs": {
-            "sha256": "73b3592f649a967a88c7ebf92f78a486ff37263294f31dc3abcec2aab57b4239",
+            "sha256": "223907783a2e450be7841c5c48afcc5dbbeb8692e37aa5c236c23cee1e825dbf",
             "mode": "100644"
         },
         "scripts/server-group.mjs": {
@@ -197,7 +197,7 @@
         }
     },
     "block": {
-        "sha256": "f37226d6ae00f71d785b87d5f4d6e274ed98c869edec7461043747e44c0ec357"
+        "sha256": "46037d25bbd598099bcb804fa95cbe2dc3d19b5e270e4c640c67fe1320cca83e"
     },
     "tests": [
         "scripts/audit-gate.test.mjs",

@@ -1098,6 +1098,46 @@ const findPermissions = (lines, from, to, indent) => {
     return -1;
 };
 
+const JOBS_KEY = /^jobs:\s*$/;
+const FIRST_JOB = /^(\s+)[A-Za-z0-9_-]+:\s*$/;
+
+/**
+ * The first job line after the `jobs:` key at `jobsIndex`, as `{ index, indent }`, or null. Blank
+ * and comment lines are skipped: a comment between `jobs:` and the first job is normal YAML, and
+ * stopping at it made the scans below see no job at all (a gitleaks job without its scope passed).
+ */
+const firstJobLine = (lines, jobsIndex) => {
+    let index = jobsIndex + 1;
+    while (
+        index < lines.length &&
+        (lines[index].trim() === '' || lines[index].trim().startsWith('#'))
+    ) {
+        index++;
+    }
+    const match = FIRST_JOB.exec(lines[index] ?? '');
+    return match ? { index, indent: match[1].length } : null;
+};
+
+/** Every job under the `jobs:` key at `jobsIndex`, as `{ id, index }` (0-based line), in file order. */
+const jobStarts = (lines, jobsIndex) => {
+    const first = firstJobLine(lines, jobsIndex);
+    if (first === null) return [];
+    const jobId = new RegExp(`^ {${String(first.indent)}}([A-Za-z0-9_-]+):\\s*$`);
+    const starts = [];
+    for (let index = jobsIndex + 1; index < lines.length; index++) {
+        const match = jobId.exec(lines[index]);
+        if (match) starts.push({ id: match[1], index });
+    }
+    return starts;
+};
+
+/** The job ids of one workflow's text: names the composition rule must not read as scripts. */
+const workflowJobIds = (text) => {
+    const lines = text.split('\n');
+    const jobsIndex = lines.findIndex((line) => JOBS_KEY.test(line));
+    return jobsIndex === -1 ? [] : jobStarts(lines, jobsIndex).map(({ id }) => id);
+};
+
 const GITLEAKS_ACTION = /^\s*(?:-\s*)?uses:\s*gitleaks\/gitleaks-action@/;
 
 /**
@@ -1113,22 +1153,12 @@ export const checkPullRequestReadPermission = ({ workflows }) => {
     for (const [file, text] of workflows) {
         if (!isPullRequestTriggered(text)) continue;
         const lines = text.split('\n');
-        const jobsIndex = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+        const jobsIndex = lines.findIndex((line) => JOBS_KEY.test(line));
         if (jobsIndex === -1) continue;
         const workflowGrant = findPermissions(lines, 0, jobsIndex, 0);
         const workflowGrants = workflowGrant !== -1 && grantsPullRequestRead(lines, workflowGrant);
 
-        let cursor = jobsIndex + 1;
-        while (cursor < lines.length && lines[cursor].trim() === '') cursor++;
-        const firstJob = /^(\s+)[A-Za-z0-9_-]+:\s*$/.exec(lines[cursor] ?? '');
-        if (!firstJob) continue;
-        const jobId = new RegExp(`^ {${String(firstJob[1].length)}}([A-Za-z0-9_-]+):\\s*$`);
-
-        const starts = [];
-        for (let index = jobsIndex + 1; index < lines.length; index++) {
-            const match = jobId.exec(lines[index]);
-            if (match) starts.push({ id: match[1], index });
-        }
+        const starts = jobStarts(lines, jobsIndex);
         starts.forEach(({ id, index }, position) => {
             const end = starts[position + 1]?.index ?? lines.length;
             const uses = lines.findIndex(
@@ -1164,14 +1194,13 @@ export const checkPullRequestReadPermission = ({ workflows }) => {
  */
 export const deriveWorkflowContexts = (text) => {
     const lines = text.split('\n');
-    const jobsIndex = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+    const jobsIndex = lines.findIndex((line) => JOBS_KEY.test(line));
     if (jobsIndex === -1) return { contexts: [], undecidable: [] };
 
-    let cursor = jobsIndex + 1;
-    while (cursor < lines.length && lines[cursor].trim() === '') cursor++;
-    const firstJob = /^(\s+)[A-Za-z0-9_-]+:\s*$/.exec(lines[cursor] ?? '');
+    const firstJob = firstJobLine(lines, jobsIndex);
     if (!firstJob) return { contexts: [], undecidable: [] };
-    const jobIndent = firstJob[1].length;
+    const cursor = firstJob.index;
+    const jobIndent = firstJob.indent;
     const fieldDepth = jobIndent + 4;
     const matrixKeyDepth = jobIndent + 12;
     const matrixValueDepth = jobIndent + 16;
@@ -2374,8 +2403,10 @@ export const chainParts = ({ chains, scripts }) => {
  * `names` alone. A spelling is strong when it has a separator (`verify:ci`) or is a filed word no
  * script or step spells; a bare script or step name (`build`, `eslint`) is an ordinary word until
  * the doc puts it in code, and a listed word never changes that: the own names come first.
+ * `jobIds` are the job ids of the repository's workflows: a workflow names its jobs `build` and
+ * `verify` too, and "the `verify` job" is the job, not the script (see isJobMention).
  */
-export const compositionModel = ({ checks, scripts, stages, stageWords = {} }) => {
+export const compositionModel = ({ checks, scripts, stages, stageWords = {}, jobIds = [] }) => {
     const chains = scriptChains({ checks, scripts });
     const entries = new Map();
     const add = (word, name, declared) => {
@@ -2403,7 +2434,11 @@ export const compositionModel = ({ checks, scripts, stages, stageWords = {} }) =
         if (!stages.has(stage) || !Array.isArray(words)) continue;
         for (const word of words) add(word, stage, true);
     }
-    return { parts: chainParts({ chains, scripts }), vocabulary: [...entries.values()] };
+    return {
+        parts: chainParts({ chains, scripts }),
+        vocabulary: [...entries.values()],
+        jobIds: new Set(jobIds.map((id) => id.toLowerCase()))
+    };
 };
 
 const WORD = /[\p{L}\p{N}]+/gu;
@@ -2411,6 +2446,8 @@ const SENTENCE_BREAK = /[.;?!]\s/g;
 const NPM_RUN_BEFORE = /npm run\s+$/i;
 /** What a doc writes between two parts to chain them: the `&&` package.json composes with, and an arrow like the chain view's. */
 const COMPOSING_OPERATOR = /&&|->|→/;
+const JOB_WORD_BEFORE = /(?<![\p{L}\p{N}])jobs?[\s`'"*_()-]*$/iu;
+const JOB_WORD_AFTER = /^[\s`'"*_()-]*jobs?(?![\p{L}\p{N}])/iu;
 const wordsIn = (text) => (text.match(WORD) ?? []).length;
 
 /** The `[from, to)` spans between paired backticks. */
@@ -2431,15 +2468,24 @@ const codeSpans = (text) => {
 const inSpans = (spans, position) => spans.some(([from, to]) => position >= from && position < to);
 
 /**
+ * A mention spelled as a job id of a workflow, with the word `job` or `jobs` right next to it (one
+ * word either side, inside the sentence): the job, not a script of the same name.
+ */
+const isJobMention = (text, start, end, jobIds) =>
+    jobIds.has(text.slice(start, end).toLowerCase()) &&
+    (JOB_WORD_BEFORE.test(text.slice(0, start)) || JOB_WORD_AFTER.test(text.slice(end)));
+
+/**
  * The names a text mentions, left to right, the longest spelling where two overlap. Names with
  * nothing but whitespace between them are one unit (`vite build`, `coverage audit`); a unit is
  * strong when any of its names is, and has the own names of all.
  */
-const compositionUnits = (text, spans, vocabulary) => {
+const compositionUnits = (text, spans, vocabulary, jobIds) => {
     const found = [];
     for (const { pattern, names, own, strong } of vocabulary) {
         for (const match of text.matchAll(pattern)) {
             const start = match.index;
+            if (isJobMention(text, start, start + match[0].length, jobIds)) continue;
             found.push({
                 start,
                 end: start + match[0].length,
@@ -2492,9 +2538,9 @@ const areSiblingParts = (first, second, parts) =>
  * most COMPOSITION_PAIR_GAP_WORDS apart (one of them strong, or chained by an operator), or a strong
  * script and one of its own parts at most COMPOSITION_PART_GAP_WORDS apart, inside one sentence.
  */
-export const findComposition = (text, { parts, vocabulary }) => {
+export const findComposition = (text, { parts, vocabulary, jobIds = new Set() }) => {
     const spans = codeSpans(text);
-    const units = compositionUnits(text, spans, vocabulary);
+    const units = compositionUnits(text, spans, vocabulary, jobIds);
     const breaks = [...text.matchAll(SENTENCE_BREAK)]
         .map((match) => match.index)
         .filter((position) => !inSpans(spans, position));
@@ -2616,6 +2662,10 @@ const installedVersions = (root) => {
     return versions;
 };
 
+/**
+ * The files git tracks that are on disk. git lists a deleted file until the deletion is staged, and
+ * a lane may not stage, so a reader that opens every listed path would crash on ENOENT.
+ */
 const trackedFiles = (root) => {
     try {
         return execFileSync('git', ['ls-files'], {
@@ -2625,7 +2675,7 @@ const trackedFiles = (root) => {
             stdio: ['ignore', 'pipe', 'pipe']
         })
             .split('\n')
-            .filter((line) => line.length > 0);
+            .filter((line) => line.length > 0 && existsSync(path.join(root, line)));
     } catch {
         return [];
     }
@@ -2731,7 +2781,13 @@ export const run = ({ root, today }) => {
         ...checkChainRetelling({
             sources: retellingSources({ docs, workflows, hooks, tiersText }),
             vocabulary: gateVocabulary({ stages, stageWords }),
-            composition: compositionModel({ checks, scripts, stages, stageWords })
+            composition: compositionModel({
+                checks,
+                scripts,
+                stages,
+                stageWords,
+                jobIds: workflows.flatMap(([, text]) => workflowJobIds(text))
+            })
         })
     ];
     const tests = listTestFiles(root).map((file) => [

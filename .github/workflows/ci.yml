@@ -128,14 +128,16 @@ jobs:
             - name: Install dependencies
               run: npm ci --ignore-scripts
 
-            # Keyed on the lock file, so a @playwright/test bump invalidates the
-            # cache and scripts/ensure-playwright.mjs (inside the gate) reinstalls
-            # the builds that version actually needs.
+            # Keyed on the installed @playwright/test, which `npm ci` just took from the lock file, and not on
+            # the lock file itself: this job runs only for Dependabot pull requests and each one changes the
+            # lock file, so a lock-file key would never hit. The package's own manifest changes only with
+            # its version, so the key moves on a Playwright bump, and scripts/ensure-playwright.mjs (inside
+            # the gate) reinstalls the builds that version needs. Needs the install step above it.
             - name: Cache Playwright browsers
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+                  key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
 
             # ONE step on purpose. `verify:ci` is the chain the pre-push hook runs inside the whole gate
             # (from phase 1), and the `verify` inside it is a strict superset of every check this job
