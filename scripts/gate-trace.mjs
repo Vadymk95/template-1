@@ -107,11 +107,17 @@ export const resolveMainCheckoutRoot = (cwd, exec = gitOutput) =>
 export const resolveLogPath = (cwd, exec = gitOutput) =>
     path.join(resolveMainCheckoutRoot(cwd, exec), LOG_FILE_NAME);
 
+/** The file the fork-day step writes; the push gate reads it as "this repo has a prod boundary from day one". */
+export const FORK_MARKER = '.template-origin.json';
+
+export const isFork = (root) => existsSync(path.join(root, FORK_MARKER));
+
 /**
  * The gate phase this run happened in: `full` when GATE_PHASE=full overrides, else the `phase` of
  * scripts/gate-tiers.json at the repo root, else `unknown`. Logged as the ninth column so a budget
  * can be compared with runs of the SAME phase — a phase-0 push and a full-chain push are two
- * different measurements, and their mix has no meaningful p90.
+ * different measurements, and their mix has no meaningful p90. A fork's configured 0 reads as 1:
+ * the push gate ignores phase 0 there (scripts/verify-push.mjs), so the log must say what ran.
  */
 export const readPhase = (root, environment = process.env) => {
     if (environment.GATE_PHASE === 'full') {
@@ -119,6 +125,9 @@ export const readPhase = (root, environment = process.env) => {
     }
     try {
         const tiers = JSON.parse(readFileSync(path.join(root, 'scripts/gate-tiers.json'), 'utf8'));
+        if (tiers.phase === 0 && isFork(root)) {
+            return '1';
+        }
         return String(tiers.phase ?? '');
     } catch {
         return 'unknown';

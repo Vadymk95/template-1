@@ -2,24 +2,24 @@
 /**
  * Phase-aware push gate: what a push must prove depends on whether a prod boundary exists yet.
  *
- * Phase 0 (scaffold, pre-deploy): `verify:scaffold:push` (its stages: scripts/gate-tiers.json,
+ * Phase 0 (scaffold, a repository with no `.template-origin.json`, i.e. a template itself):
+ * `verify:scaffold:push` (its stages: scripts/gate-tiers.json,
  * `checks.verify:scaffold:push.chain`). The stages the full chain has and this one lacks (the ones
  * that need a build, the preflight and browser install that serve them, the cross-engine selection
- * check and the dev smoke) are SKIPPED — before the first deploy there is no production boundary
- * for them to guard, and paying ~30s per push to check a boundary that does not exist is how gates
- * teach people to bypass them. The skip is printed
+ * check and the dev smoke) are SKIPPED — a template has no production boundary for them to guard,
+ * and paying ~30s per push to check a boundary that does not exist is how gates
+ * teach people to bypass them. A fork carries routes and browser specs from its first commit, so
+ * a repository with the marker runs the whole gate whatever `phase` says. The skip is printed
  * LOUDLY on every push, one line per stage: a silent skip looks exactly like coverage. The list is
  * derived from the two chain definitions (`skippedStages`), never kept by hand, so a stage added to
  * the full chain later is named too.
  *
- * Phase 1 (deployed): `verify:full`, the whole gate of the repository. The push itself runs the
+ * Phase 1 (a fork, or phase 1 set): `verify:full`, the whole gate of the repository. The push itself runs the
  * cross-engine selection check first (when the repo carries scripts/check-cross-browser-selection.mjs;
  * red stops the push), then the verify:ci chain and the dev smoke, with the three engines switched on for the run
  * (`PUSH_ENGINES`) and an explicit worker cap on each Playwright stage (`capBrowserWorkers`); a vitest stage that carries a worker flag keeps it against the push env
  * (`capTestWorkers`). Remote CI
- * runs none of it for a pull request. Flip `phase` in
- * scripts/gate-tiers.json to 1 in its own commit at the FIRST DEPLOY — that commit is the
- * trigger table's first row (see .cursor/brain/VERIFICATION.md).
+ * runs none of it for a pull request.
  *
  * GATE_PHASE=full|0 overrides per run. Template maintainers push gate machinery with
  * GATE_PHASE=full: changes to the gate itself are exactly what the full chain exists to prove. It
@@ -37,6 +37,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 
 import { runScript } from './bench-verify.mjs';
+import { FORK_MARKER, isFork } from './gate-trace.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
 import { capTestWorkers } from './worker-cap.mjs';
 
@@ -112,7 +113,8 @@ export const resolvePushPlan = ({
     override,
     checks,
     scripts,
-    hasSelectionCheck = false
+    hasSelectionCheck = false,
+    fork = false
 }) => {
     let effective;
     if (override !== undefined && override !== '') {
@@ -126,8 +128,10 @@ export const resolvePushPlan = ({
             );
         }
     } else {
-        effective = phase === 0 ? 0 : 1;
+        effective = phase === 0 && !fork ? 0 : 1;
     }
+    const overridden = override !== undefined && override !== '';
+    const phase0Ignored = phase === 0 && fork && !overridden;
 
     return effective === 0
         ? {
@@ -141,6 +145,7 @@ export const resolvePushPlan = ({
               target: FULL_TARGET,
               skipped: [],
               env: PUSH_ENGINES,
+              ...(phase0Ignored ? { phase0Ignored } : {}),
               // Before the chain: a testMatch that selects nothing is cheaper to find than a build.
               before: hasSelectionCheck
                   ? [{ label: 'cross-engine selection', command: 'node', args: [SELECTION_CHECK] }]
@@ -193,11 +198,14 @@ export const readChecks = (cwd) => readTiers(cwd)?.checks;
 
 export const readScripts = (cwd) => readJson(`${cwd}/package.json`)?.scripts;
 
-/** The two lines phase 0 ends with: the trigger and the one-off run. */
+/** The two lines phase 0 ends with: who it is for and the one-off run. */
 export const PHASE_0_FOOTER = [
-    '   First deploy = the trigger: set "phase": 1 in scripts/gate-tiers.json',
-    '   (its own commit). One-off run of every stage (the Prettier cache still applies): GATE_PHASE=full git push'
+    `   Phase 0 is this template repository only: a fork (${FORK_MARKER}) runs every stage from its first push, nothing to flip.`,
+    '   One-off run of every stage (the Prettier cache still applies): GATE_PHASE=full git push'
 ];
+
+/** Printed before the chain when a fork's configured phase 0 was ignored. */
+export const PHASE_0_IGNORED_LINE = `── push gate: PHASE 0 ignored - ${FORK_MARKER} marks this repo as a fork, so the whole gate runs; set "phase": 1 in scripts/gate-tiers.json to stop this line ──`;
 
 /**
  * The one line every full GATE_PHASE (`full` or `1`) prints, so the override is not read as a clean
@@ -215,18 +223,21 @@ const main = () => {
         override: process.env.GATE_PHASE,
         checks: readChecks(process.cwd()),
         scripts: readScripts(process.cwd()),
-        hasSelectionCheck: existsSync(`${process.cwd()}/${SELECTION_CHECK}`)
+        hasSelectionCheck: existsSync(`${process.cwd()}/${SELECTION_CHECK}`),
+        fork: isFork(process.cwd())
     });
 
+    if (plan.phase0Ignored) console.log(PHASE_0_IGNORED_LINE);
+
     if (plan.phase === 0) {
-        console.log('── push gate: PHASE 0 (scaffold — no deploy exists yet) ──');
+        console.log('── push gate: PHASE 0 (scaffold — this template repository itself) ──');
         if (plan.skipped === null) {
             console.log(
-                `   Skipped until the first deploy: the list could not be derived from scripts/gate-tiers.json; compare checks.${FULL_TARGET}.chain with checks.${SCAFFOLD_TARGET}.chain.`
+                `   Skipped at phase 0: the list could not be derived from scripts/gate-tiers.json; compare checks.${FULL_TARGET}.chain with checks.${SCAFFOLD_TARGET}.chain.`
             );
         }
         for (const stage of plan.skipped ?? []) {
-            console.log(`   - ${stage}: skipped at phase 0 (until the first deploy)`);
+            console.log(`   - ${stage}: skipped at phase 0 (a fork runs it)`);
         }
         for (const line of PHASE_0_FOOTER) console.log(line);
     }

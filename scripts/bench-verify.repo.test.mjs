@@ -44,7 +44,7 @@ describe('parseVerifySteps', () => {
         expect(labels).toContain('check-version-holds');
     });
 
-    it('keeps the version-holds check in verify:scaffold, the push gate before the first deploy', () => {
+    it('keeps the version-holds check in verify:scaffold, the phase-0 push gate of the template repository', () => {
         const manifest = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
         const labels = parseVerifySteps(resolveScript(manifest.scripts, 'verify:scaffold')).map(
             (step) => step.label

@@ -28,7 +28,7 @@ tier law stay in `AGENTS.md`. The numbers below were measured in a fork: startin
 - A permission ask, a deny or a hook block is a stop for that one action. Report it with the path and
   the rule, never reach the same file another way (a shell redirect, a script, another tool), and
   continue with the rest.
-- For a change that modifies existing source, run `node scripts/red-first.mjs` and paste its line in the
+- For a change that modifies existing source, run `npm run red-first` and paste its line in the
   report; a pure refactor, or a test over old behaviour, writes `n/a: refactor` (or
   `n/a: existing behaviour`) and says why. The reviewer's step is in `.claude/commands/review.md`.
   Break code on disk only to prove a NEW gate.

@@ -16,18 +16,18 @@ The three that scan every file under `scripts/` (`output-limits`, `self-test-cap
 The tests that read this repository stay here and run in `npm test`, `npm run verify` and CI like any other: the `*.repo.test.mjs` halves of the
 tests that split, and the guards over this repository's configs.
 
-| Check | Runs at phase 0 (scaffold) | Added when (the trigger) |
+| Check | Runs at phase 0 (this template repository) | Added when (the trigger) |
 | --- | --- | --- |
 | the phase-0 push gate (`verify:scaffold:push`) | yes — every push, seconds | day one |
-| production build in the gate | no | the FIRST DEPLOY: flip `"phase": 1` in its own commit |
-| the checks that read the built artefact | no | same flip — they measure a built artefact |
-| prod-mode e2e (`vite preview`) | no | same flip — a prod boundary now exists |
-| dev-server smoke (content variance) | no | the same flip: `verify:full` runs it, with every browser engine |
+| production build in the gate | no | a fork's first push (`.template-origin.json` is there), or `"phase": 1` |
+| the checks that read the built artefact | no | same trigger — they measure a built artefact |
+| prod-mode e2e (`vite preview`) | no | same trigger — a fork carries routes and browser specs from its first commit |
+| dev-server smoke (content variance) | no | the same trigger: `verify:full` runs it, with every browser engine |
 | clean-checkout build and secret scan | CI `build` job, every pull request | unchanged by phases |
 | mutation score | weekly CI | unchanged by phases |
 
 Measured here (`.gate-trace.log`, 2026-09-06 / 2026-09-11): a phase-0 push 16-26 s; the full chain
-(`GATE_PHASE=full`, or phase 1) 73.7 / 77.6 s — which is why the `push` budget in `gate-tiers.json` is 90 s;
+(`GATE_PHASE=full`, phase 1, or any fork from its first push) 73.7 / 77.6 s — which is why the `push` budget in `gate-tiers.json` is 90 s;
 `verify:measure` 5.0 s; the mutation run 3m25s (`mutation.yml`).
 
 `verify:iter` with the ESLint leg and the mutation-scope test (2026-10-29, a copy of the repository on 12 cores shared

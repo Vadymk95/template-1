@@ -246,7 +246,7 @@ VITE_ENABLE_MSW=false
 | `npm run ci:local`                 | Alias of `verify:ci`                                                                       |
 | `npm run verify:iter`              | Iteration tier: the seconds-long check, git hooks checked first; run per change            |
 | `npm run verify:measure`           | MEASURE moment: builds first, then looks (`-- e2e/<f>.spec.ts` for one spec)               |
-| `npm run verify:full`              | The whole gate, what the push runs from phase 1 (`GATE_PHASE=full git push` at phase 0)    |
+| `npm run verify:full`              | The whole gate; the push runs it from phase 1 and in a fork (`GATE_PHASE=full` forces it)  |
 | `npm run smoke:dev`                | The content-stress fixture alone, against `vite dev`                                       |
 | `npm run e2e:one -- <spec>`        | One Playwright spec, FREE port, through the tracer                                         |
 | `npm run probe -- <route>`         | LOOK: render, screenshot per width, measure; `--signed-in`, `--theme=dark`                 |
@@ -294,7 +294,7 @@ left in an unstaged hunk is caught there, once. The remedy is `npm run fix && gi
 **Commit message** (Commitlint): `type(scope): subject`, max 96 chars.
 
 **Pre-push:** `npm run verify:push` — phase-aware (`scripts/gate-tiers.json`): phase 0 runs
-`verify:scaffold:push` and loudly skips the stages that need a build until the first deploy; phase 1 runs the whole gate (the CI gate chain, the dev smoke and every browser engine, with a worker cap on each browser stage).
+`verify:scaffold:push` and loudly skips the stages that need a build in this template repository; phase 1, or a fork (`.template-origin.json`) from its first push, runs the whole gate (the CI gate chain, the dev smoke and every browser engine, with a worker cap on each browser stage).
 The harness's own tests live in gatelaw and run there; this repository keeps the tests that read it (the files named
 `*.repo.test.mjs` and the guards over its configs) and byte-identical copies of the three that scan every file under
 `scripts/` (`output-limits`, `self-test-capture`, `is-entry-point`), so they still guard what is added here.
@@ -312,8 +312,8 @@ same pull request cancels the older. Two jobs (Node 24.x, `npm ci --ignore-scrip
 clean checkout, the bundle budget `npm run size:check`, and gitleaks over every commit) runs on a pull request that is not
 Dependabot's; `verify` (the CI gate chain as one step, plus the Playwright browser cache and artifact uploads) runs
 for a Dependabot pull request only, because that one never passes a push. The push is the whole gate, so a pull request
-pays here for what only a clean machine proves. At phase 0 `build` is the only production build check before the first
-deploy. Why this shape: `.cursor/brain/DECISIONS.md` › "Solo CI".
+pays here for what only a clean machine proves. At phase 0 (this template repository; a fork runs the whole gate) `build` is the only production build
+check. Why this shape: `.cursor/brain/DECISIONS.md` › "Solo CI".
 
 **`security.yml`** — on a weekly cron and by hand (`workflow_dispatch`): gitleaks over the full history and CodeQL
 `security-extended`; on a pull request that changes `.github/**` (and weekly): zizmor over the workflow files
@@ -488,7 +488,7 @@ describe('Component', () => {
 
 ### E2E
 
-Playwright specs in `e2e/` run against Chromium. Local default: `npm run test:e2e` starts `vite dev` on port 3000. CI / `npm run test:e2e:prod` / `PLAYWRIGHT_USE_PREVIEW=1` uses `vite preview` on 4173 against a fresh production build. That production-mode run is part of the local gate; the push runs it only in phase 1 (§ Git Hooks).
+Playwright specs in `e2e/` run against Chromium. Local default: `npm run test:e2e` starts `vite dev` on port 3000. CI / `npm run test:e2e:prod` / `PLAYWRIGHT_USE_PREVIEW=1` uses `vite preview` on 4173 against a fresh production build. That production-mode run is part of the local gate; the push runs it in phase 1 and in every fork, not in this template repository (§ Git Hooks).
 
 ## 🏗️ Build & Deployment
 

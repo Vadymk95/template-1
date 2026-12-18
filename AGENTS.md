@@ -92,13 +92,13 @@ A role marked optional may have no row. The roles:
   staged docs. Nothing to run by hand. A commit body or footer line over 100 characters is rejected (the header
   cap is 96): wrap the body.
 - **Push** - the pre-push hook runs the gate once, never shortened by what the diff touched. Where the repo
-  has heavy stages (those that need a build), phase 0 (before the first deploy) runs the offline checks
-  and skips them; phase 1 (from the first deploy) runs the whole gate: the CI gate command plus every stage
-  the repo marks push-only (the dev-server smoke, every browser engine, an explicit worker cap on each
-  browser stage). A skipped stage is printed, never silent; flip the phase in one commit at the first
-  deploy. A repo whose gate has no heavy stage runs the CI gate command at push, and
-  `gate-tiers.json` records that a phase switch would gate nothing. With no remote, the lead hand-runs the push
-  chain once per slice on the main checkout; an implementer never does.
+  has heavy stages (those that need a build), phase 0 (a template repository, before it is forked) runs the
+  offline checks and skips them; phase 1 or a repo with `.template-origin.json` runs the whole gate: the CI gate
+  command plus every stage the repo marks push-only (the dev-server smoke, every browser engine, an explicit
+  worker cap on each browser stage). A skipped stage is printed, never silent. A repo whose gate has no heavy
+  stage runs the CI gate command at push, and `gate-tiers.json` records that a phase switch would gate nothing.
+  With no remote, the lead hand-runs the push chain once per slice on the main checkout; an implementer never
+  does.
 - **CI** - solo CI. The push is the full gate, so a pull request into the
   default branch runs one job, `build`: install from the lock file, the production build, the bundle budget
   where the repo has one, and the secret scan over the whole history. A Dependabot
