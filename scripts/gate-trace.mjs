@@ -15,6 +15,10 @@
  * 1.3-minute suite took 16 minutes and died on ERR_NETWORK_IO_SUSPENDED). caffeinate runs the
  * utility and exits with its status, so the passthrough contract is unchanged.
  *
+ * One exception, on purpose: a heavy gate entry (`HEAVY_LABELS`) may decline to START while the machine is
+ * over its load limit (exit 75, the command never runs, one line says why and how to override). It never
+ * changes the verdict of a command that ran.
+ *
  * Usage: node scripts/gate-trace.mjs <label> -- <command> [args...]
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -24,9 +28,20 @@ import path from 'node:path';
 
 import { OUTPUT_LIMIT_BYTES } from './child-output.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
+import { REFUSED_EXIT_CODE, waitForLoad } from './wait-for-load.mjs';
 
 export const LOG_FILE_NAME = '.gate-trace.log';
 export const STEP_FILE_VARIABLE = 'GATE_TRACE_STEP_FILE';
+/** The labels of the heavy gate entries, which wait for the machine to be quiet (scripts/wait-for-load.mjs); a drill-down never waits. */
+export const HEAVY_LABELS = new Set([
+    'verify',
+    'verify:ci',
+    'verify:full',
+    'verify:enterprise',
+    'verify:push',
+    'verify:measure',
+    'test:e2e'
+]);
 
 /**
  * When this script runs inside a hook invocation (this repo's own pre-push, or a nested
@@ -208,6 +223,15 @@ const main = () => {
     }
 
     const { label, command, commandArgs } = parsed;
+    // Before the clock: the wait is not part of the traced duration. A traced run inside a traced run (the
+    // step file is set) is already past this check, and a refusal there would land in the middle of a gate.
+    if (HEAVY_LABELS.has(label) && process.env.GATE_TRACE_STEP_FILE === undefined) {
+        const load = waitForLoad({ label });
+        if (!load.ok) {
+            console.error(load.message);
+            process.exit(REFUSED_EXIT_CODE);
+        }
+    }
     const cwd = process.cwd();
     const timestamp = new Date().toISOString();
     const head = readHead(cwd);

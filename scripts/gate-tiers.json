@@ -72,7 +72,7 @@
         },
         "docs:check": {
             "class": "docs",
-            "description": "mechanical doc drift: paths, scripts, sentinels, versions, command table, dead docs, agent-memory imports, the chain view against package.json, hand-written retellings and compositions of it; the push budget vs traced pushes of the same phase (report only)"
+            "description": "mechanical doc drift: agents length, paths, scripts, sentinels, versions, command table, dead docs, agent-memory imports, the chain view against package.json, hand-written retellings and compositions of it; the push budget vs traced pushes of the same phase (report only)"
         }
     },
     "ci": {
@@ -205,7 +205,7 @@
     "moments": {
         "iterate": {
             "description": "The desk. Run per change.",
-            "expected": ["verify:iter", "e2e:one", "test:one", "docs:check"],
+            "expected": ["verify:iter", "e2e:one", "test:one", "red-first", "docs:check"],
             "forbidden": [
                 "verify",
                 "verify:ci",

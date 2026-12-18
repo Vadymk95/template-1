@@ -62,4 +62,4 @@ never resolved here. Read the code you name before naming it.
 
 ## Approval
 
-<!-- The pull request that adds or changes this file. A non-author reviewer approves it there; a chat reply is not an approval. -->
+<!-- The pull request that adds or changes this file. With a second human a non-author reviewer approves it there; for a sole owner the owner's read of the diff is the approval; a chat reply is not. -->

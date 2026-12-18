@@ -15,7 +15,8 @@
  * Phase 1 (deployed): `verify:full`, the whole gate of the repository. The push itself runs the
  * cross-engine selection check first (when the repo carries scripts/check-cross-browser-selection.mjs;
  * red stops the push), then the verify:ci chain and the dev smoke, with the three engines switched on for the run
- * (`PUSH_ENGINES`) and an explicit worker cap on each Playwright stage (`capBrowserWorkers`). Remote CI
+ * (`PUSH_ENGINES`) and an explicit worker cap on each Playwright stage (`capBrowserWorkers`); a vitest stage that carries a worker flag keeps it against the push env
+ * (`capTestWorkers`). Remote CI
  * runs none of it for a pull request. Flip `phase` in
  * scripts/gate-tiers.json to 1 in its own commit at the FIRST DEPLOY — that commit is the
  * trigger table's first row (see .cursor/brain/VERIFICATION.md).
@@ -37,6 +38,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { runScript } from './bench-verify.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
+import { capTestWorkers } from './worker-cap.mjs';
 
 const FULL_TARGET = 'verify:full';
 const SCAFFOLD_TARGET = 'verify:scaffold:push';
@@ -235,7 +237,7 @@ const main = () => {
     // The target's steps run through the step runner, one at a time: a red push names the step that failed.
     process.exitCode = runScript(readScripts(process.cwd()), plan.target, {
         env: { ...process.env, ...plan.env },
-        mapStep: capBrowserWorkers,
+        mapStep: (step) => capTestWorkers(capBrowserWorkers(step)),
         before: plan.before
     });
 };

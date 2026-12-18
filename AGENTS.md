@@ -33,6 +33,7 @@ npm run verify:iter        # [iterate command] the seconds-long check, run per c
 npm run verify:measure     # [measure command] build + look; `-- e2e/<f>.spec.ts` for one preview-mode spec
 npm run e2e:one -- <spec>  # [single-spec command] one Playwright spec, free port, through the tracer
 npm run test:one -- <file> # [single-test command] one unit test file, through the tracer
+npm run red-first          # do the changed tests fail by assertion on the base source; `-- --base <ref>`; a drill-down, not a gate step
 npx --no-install eslint <path> # lint one path from the repo root; npm exec --prefix keeps the caller's cwd
 npm run probe -- <route> [widths] [--signed-in] [--theme=dark] # [probe command] render, screenshot per width, print measured quantities
 npm run verify:push        # [push command] what pre-push runs; phase-aware (gate-tiers.json)
@@ -85,7 +86,7 @@ A role marked optional may have no row. The roles:
   the change touched or added, never the suite; where it touches a surface with its own browser spec, that
   one spec through the single-spec command. A command that takes a file list runs
   nothing, and says so, when the list is empty.
-- **Measure** - when only a rendered result can answer: the measure or the probe command. Legal at any time, in any lane, never a violation. Measuring is not verifying: it runs no
+- **Measure** - when only a rendered result can answer: the measure or the probe command. Legal at any time, in any lane. Measuring is not verifying: it runs no
   lint, no types, no tests.
 - **Commit** - the pre-commit hook owns it: staged autofix, the TDD sibling gate, then the docs-drift check on
   staged docs. Nothing to run by hand. A commit body or footer line over 100 characters is rejected (the header
@@ -98,7 +99,7 @@ A role marked optional may have no row. The roles:
   deploy. A repo whose gate has no heavy stage runs the CI gate command at push, and
   `gate-tiers.json` records that a phase switch would gate nothing. With no remote, the lead hand-runs the push
   chain once per slice on the main checkout; an implementer never does.
-- **CI** - solo CI, sized for one person with agents. The push is the full gate, so a pull request into the
+- **CI** - solo CI. The push is the full gate, so a pull request into the
   default branch runs one job, `build`: install from the lock file, the production build, the bundle budget
   where the repo has one, and the secret scan over the whole history. A Dependabot
   pull request never passes a push: it runs the CI gate command instead of `build`. Nothing runs on a push to the
@@ -109,13 +110,14 @@ A role marked optional may have no row. The roles:
 
 **Prohibitions.** An implementer or a reviewer never runs the gate command, a fuller variant of it, a
 production build or a browser suite by hand: the full chain belongs to the push hook (and, for a Dependabot
-pull request, CI), and a result an agent cannot act on costs minutes for nothing. Parallel lanes never run
+pull request, CI). Parallel lanes never run
 heavy stages: heavy work serialises at the push. A single script run alone is a drill-down on a known
-failure, not a moment. Every test command names a worker cap, and a lane starts nothing heavy while the 1-minute load average is at or above the core
-count (`nproc` or `sysctl -n hw.ncpu`).
+failure, not a moment. Every test command names a worker cap. A lane starts nothing heavy while the 1-minute load average is at or above the core
+count (`nproc` or `sysctl -n hw.ncpu`); the heavy gate entries wait for it themselves (`scripts/wait-for-load.mjs`: exit 75 if
+the machine stays loaded, `GATE_START_LOADED=1` starts anyway).
 
 **A red push costs one fix, not another round of the whole gate.** A browser suite stops after a capped
-number of failures instead of running every remaining test into its timeouts. After a red push, fix the
+number of failures. After a red push, fix the
 cause, rebuild only when the failing stage runs against a build, re-run the failed spec files until they
 pass, then push again: the push still runs the whole gate and reaches what the cap stopped short of. A
 runner's re-run-the-failed record can hold tests the capped run never reached: use it only after a red
@@ -128,15 +130,14 @@ an engine-dependent behaviour, the first flow of a class). Everything else is a 
 mocked, run at iterate. The ceiling is `suites` in `scripts/gate-tiers.json`; it moves on a measurement,
 never on habit.
 
-**The gate command is a strict superset of the offline checks CI runs**, so a green gate command predicts a
-green CI. A new check goes into the script, never only into the workflow file.
+**The gate command is a strict superset of the offline checks CI runs**. A new check goes into the script, never only into the workflow file.
 
 **A cache is not a verdict.** A cached result is valid only when its key holds everything the verdict reads
-(a formatter's key: the file, its options, the tool version); type-aware lint reads other files, so it
+(for a formatter: the file, its options, the tool version); type-aware lint reads other files, so it
 runs uncached in the gate command and in CI.
 
 **Every gate run is traced**; `scripts/trace-report.mjs` turns the log into findings. Silence is a failure: a push that printed no gate
-output ran no gate, whatever the exit code says. A line that starts with `ACT` asks a person to act; the
+output ran no gate. A line that starts with `ACT` asks a person to act; the
 push prints it on every run until that is done.
 
 **Ports.** A busy port means move, never kill a server you did not start: a script behind the free-port
@@ -147,26 +148,25 @@ its own port.
 
 - **Implementer subagent.** Works in a hand-made `git worktree` outside the repo directory, on its own port,
   with its own dependency tree or tool cache; iterate and measure only, the gate never runs from a
-  worktree. The lead checks the branch out in the main checkout and pushes from there, so the gate runs
-  once, at the push, for every writer. A lane uses `git -C <dir>`, not `cd`. Lane rules: `.cursor/templates/LANE.md`.
+  worktree. The lead checks the branch out in the main checkout and pushes from there. A lane uses `git -C <dir>`, not `cd`. Lane rules: `.cursor/templates/LANE.md`.
 - **Delegated agent (hosted or remote).** Gets a fully specified issue (`.github/ISSUE_TEMPLATE/agent-task.yml`
   where the repo ships it), works on its own branch and opens a draft pull request. Task class: verifiable
   by the gate, under ~400 changed lines, nothing on the mandatory-human-review list.
 - **Review, any lane.** The diff plus the iterate command, never a re-run of the gate; the findings are
-  correctness, test strength, security, readability. A non-author human approves. A gate or suppression
+  correctness, test strength, security, readability. A non-author human approves; for a sole owner the owner's read of the diff is the review, the required checks and the local gate are the barrier, and the ruleset requires no approving review, as an author cannot approve their own PR. A gate or suppression
   change stays red until a reviewer adds the `gate-change` label, never the author
   (`scripts/check-gate-integrity.mjs` lists the change).
-- **What an agent may not do**, whatever its tool: read .env files but the example, force push (a `+branch` refspec too), `--no-verify` or `-n` on a commit, `--no-verify` on a push, `git reset --hard`,
+- **What an agent may not do:** read .env files but the example, force push (a `+branch` refspec too), `--no-verify` or `-n` on a commit, `--no-verify` on a push, `git reset --hard`,
   `git clean -f`, edit the file that holds the agent-side limits, or edit a gate file without asking first.
-  The tool's own limits file denies these; a deny rule is no security boundary (`sh -c`, a full binary
+  A deny rule is no security boundary (`sh -c`, a full binary
   path, `grep -r` walk past it), the required check on the default branch is.
 
 ### Before code - spec and plan
 
 Work of two or more slices, or work that touches a `SKELETONS.md` danger zone, gets `SPEC.md` (what and
 why) and `PLAN.md` (how, in 2-7 slices each under ~400 changed lines) under `.cursor/<feature-slug>/`
-before the first edit; copy both from `.cursor/templates/`. Approval is a non-author review of the pull
-request that adds them, never a phrase in a chat. `/feat` starts from the plan. Work that fits one slice
+before the first edit; copy both from `.cursor/templates/`. Approval is the review of the pull
+request that adds them (see Review), never a phrase in a chat. `/feat` starts from the plan. Work that fits one slice
 needs no files: its acceptance criteria, as Given / When / Then, open the pull request description, and
 that review is the approval.
 
