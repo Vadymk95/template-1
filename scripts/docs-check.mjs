@@ -25,6 +25,7 @@
  *              AGENTS.md — a copy elsewhere is a restatement, which is how rules go stale in place
  *   memoryImports  CLAUDE.md and AGENTS.md hold no `@path` that Claude Code would import into every
  *              session (a `~/` path, or one naming an existing file), except `@AGENTS.md` in CLAUDE.md
+ *   agentsLength  AGENTS.md has at most AGENTS_MAX_LINES (200) lines, counted as an editor shows them
  *   suites     every suite in gate-tiers.json has a `dir`, a `match` (a valid pattern), a `count`
  *              (files or tests) and a `max` that is a positive integer, or it is a finding and not
  *              measured; the browser suite has not outgrown the ceiling, and that
@@ -407,6 +408,22 @@ export const checkMemoryImports = (root) => {
         });
     }
     return findings;
+};
+
+/** Claude Code's memory guidance: a file over 200 lines costs context and lowers adherence. */
+export const AGENTS_MAX_LINES = 200;
+
+export const checkAgentsLength = (root) => {
+    const file = path.join(root, 'AGENTS.md');
+    if (!existsSync(file)) return [];
+    const text = readFileSync(file, 'utf8');
+    // Lines as an editor shows them, so a person can check the count by hand (`wc -l` misses a last line with no newline).
+    const count = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+    return count > AGENTS_MAX_LINES
+        ? [
+              `AGENTS.md: ${String(count)} lines, over the cap of ${String(AGENTS_MAX_LINES)} — move depth to .cursor/brain/ or prune a stale line`
+          ]
+        : [];
 };
 
 const GATELAW_MANIFEST = '.gatelaw.json';
@@ -2199,6 +2216,9 @@ const lastValue = (args, flag) => {
 
 const WATCH_FLAG = /^--watch(?:All)?(?:=true)?$/;
 const ESLINT_CACHE_FLAG = /^--cache(?:-location|-strategy)?(?:=(?!false$)|$)/;
+// vitest reads the variable after its flag; `judged` is read whole because `toolOf` drops an env prefix.
+const VITEST_WORKERS_FLAG = /^--(?:maxWorkers|max-workers)(?:=|$)/;
+const VITEST_WORKERS_PREFIX = /(?:^|\s)VITEST_MAX_WORKERS=/;
 /** Per tool, what a gate command must carry; each rule answers with the problem, or null. */
 const STRICT_FLAGS = new Map([
     [
@@ -2242,7 +2262,8 @@ const STRICT_FLAGS = new Map([
  * `--passWithNoTests`, which turns "no test found" into a pass, stays inside the iterate chain
  * (`iterate` is that check's name), and so does an eslint cache (`--cache`, `--cache-location`,
  * `--cache-strategy`): type-aware lint reads other files than the one it judges, so a cached run
- * can replay an old verdict. A formatter's cache stays legal; its key holds what its verdict reads. What a `node scripts/*.mjs` step spawns is not read.
+ * can replay an old verdict. A vitest worker flag carries a `VITEST_MAX_WORKERS=` prefix in the same step, or an
+ * inherited variable beats it. A formatter's cache stays legal; its key holds what its verdict reads. What a `node scripts/*.mjs` step spawns is not read.
  */
 export const checkGateFlags = ({ checks, scripts, iterate = 'verify:iter' }) => {
     const findings = [];
@@ -2252,6 +2273,15 @@ export const checkGateFlags = ({ checks, scripts, iterate = 'verify:iter' }) => 
         if (args.includes('--passWithNoTests') && [...from].some((check) => check !== iterate)) {
             problems.push(
                 `carries --passWithNoTests outside the iterate chain (${iterate}), so a gate that finds no test passes`
+            );
+        }
+        if (
+            tool === 'vitest' &&
+            args.some((arg) => VITEST_WORKERS_FLAG.test(arg)) &&
+            !VITEST_WORKERS_PREFIX.test(judged)
+        ) {
+            problems.push(
+                'carries a worker flag that VITEST_MAX_WORKERS overrides; prefix the step with VITEST_MAX_WORKERS=<n>'
             );
         }
         if (
@@ -2749,6 +2779,7 @@ export const run = ({ root, today }) => {
         ...checkPathsAndScripts({ docs, root, scripts, topDirs, listed }),
         ...checkSentinels({ docs, sentinels: docsConfig.sentinels ?? [] }),
         ...checkMemoryImports(root),
+        ...checkAgentsLength(root),
         ...checkVersions({
             docs,
             versions: docsConfig.versions ?? {},
@@ -2868,6 +2899,7 @@ const SUMMARY_CHECKS = [
     'quarantines',
     'suite ceilings',
     'agent-memory imports',
+    'agents length',
     'gate chains',
     'gate flags',
     'moment labels'

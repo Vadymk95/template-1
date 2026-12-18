@@ -56,6 +56,7 @@
         "trace:report": "node scripts/trace-report.mjs",
         "probe": "node scripts/gate-trace.mjs verify:measure -- node scripts/probe.mjs",
         "test:one": "node scripts/gate-trace.mjs test:one -- node scripts/test-one.mjs",
+        "red-first": "node scripts/gate-trace.mjs red-first -- node scripts/red-first.mjs",
         "docs:check": "node scripts/gate-trace.mjs docs:check -- node scripts/docs-check.mjs",
         "fork:init": "node scripts/fork-init.mjs"
     },

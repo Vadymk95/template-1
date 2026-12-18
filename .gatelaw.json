@@ -1,6 +1,6 @@
 {
     "kit": "gatelaw",
-    "commit": "528ec682826fe2ec9a25b910ce61a0b06b56e105",
+    "commit": "753b4423cea3e159576883357cb94677dc8eb701",
     "profile": "spa",
     "files": {
         ".cursor/commands/docs.md": {
@@ -24,7 +24,7 @@
             "mode": "100644"
         },
         ".cursor/rules/agent-pipeline.mdc": {
-            "sha256": "44897545ee7e68f81f43819a9cd9439e723321f3cc661adae402b2231b2dbc3e",
+            "sha256": "0139e36ae8715a25ca777ef48fe4c8566ab56ed47c0db5a9de44ce03d5b02c1b",
             "mode": "100644"
         },
         ".cursor/rules/global.mdc": {
@@ -40,15 +40,15 @@
             "mode": "100644"
         },
         ".cursor/templates/LANE.md": {
-            "sha256": "0b66a5489a776bc22517e879f34c7811420aa0cf2a7bfa5c4141a44cfd01ebdb",
+            "sha256": "15563584d0003f4abbcb13ff73f4aa04b80c660ea8891eb931d2cc65519cd45c",
             "mode": "100644"
         },
         ".cursor/templates/PLAN.md": {
-            "sha256": "a2fcd22d1a090f1638784584e0b4b1e414ac0969b7d4464020297dbae08f146a",
+            "sha256": "abca167f371dea52051993f83cc3559be6602e471a0f8551f0996c4053becba0",
             "mode": "100644"
         },
         ".cursor/templates/SPEC.md": {
-            "sha256": "a2a88dee9a0433c648a0f3232a178264d1473cf3b12203208fb3877518e99ae8",
+            "sha256": "0c07ea3dc9a77b6a1ccd1160b8a6840d93bf2a92299dc032390e54dfa5876a14",
             "mode": "100644"
         },
         "scripts/audit-gate.mjs": {
@@ -56,7 +56,7 @@
             "mode": "100644"
         },
         "scripts/bench-verify.mjs": {
-            "sha256": "95fab84359556440f7136c9c0ac3ef79e6dcb12418893a2aed5b80b6ba315992",
+            "sha256": "c66f9f6f7b44f61a65dad1239eac9f21cb87c6b8f00a18a39f6226a17378df83",
             "mode": "100644"
         },
         "scripts/check-coverage.mjs": {
@@ -116,7 +116,7 @@
             "mode": "100644"
         },
         "scripts/docs-check.mjs": {
-            "sha256": "09298776e97cd1e0fc5b7ab4a55c12b3257ca400a7d58ce71e9efcedab085326",
+            "sha256": "53c6867b32af961f713ffeb6914145cf183458b5397f700f1f7dd53285645013",
             "mode": "100644"
         },
         "scripts/docs-trigger.mjs": {
@@ -136,7 +136,7 @@
             "mode": "100644"
         },
         "scripts/gate-trace.mjs": {
-            "sha256": "e474c6fcc40e6117d9035816b19c8d7d0e749b7dc8ddc51eefde374e89a837c8",
+            "sha256": "379b694a4a4729465ceb03c1124ed9fd630b00fdc92d1262342eeb43900a997b",
             "mode": "100644"
         },
         "scripts/is-entry-point.mjs": {
@@ -167,6 +167,10 @@
             "sha256": "9a6d0a73094ca355d5ea9bb2e6d9e79982c0ff7918902c750b3566ac47339e02",
             "mode": "100644"
         },
+        "scripts/red-first.mjs": {
+            "sha256": "cdeb5e55cc196cc197a9eb37a0223b42f58b4a0a6ae10e8c8b999514af32bd92",
+            "mode": "100644"
+        },
         "scripts/run-on-free-port.mjs": {
             "sha256": "f74922c3e3724ad99398ae7ebfaa45446f7cde9dcd880ad0ab8dd66eeb59b264",
             "mode": "100644"
@@ -180,7 +184,7 @@
             "mode": "100644"
         },
         "scripts/test-one.mjs": {
-            "sha256": "bfd02561f6f94228ee63b29d767a742fd2a55f55f4545148c507e4ac8e2c6e0d",
+            "sha256": "850dbf793fcf870a5e80430858b33a5281f397aef7b438dfe97932f65d510013",
             "mode": "100644"
         },
         "scripts/trace-report.mjs": {
@@ -192,12 +196,20 @@
             "mode": "100644"
         },
         "scripts/verify-push.mjs": {
-            "sha256": "5a3659d84ff10a4cdca2ad826e361476398f0caeffecb759cb3d8ac4ab957d74",
+            "sha256": "f67c93d4fbb6b968a61bb0916dfffb041f1a2d16bcbe0d1b13ab31998b79e8f6",
+            "mode": "100644"
+        },
+        "scripts/wait-for-load.mjs": {
+            "sha256": "ebd6a410545e3fb29e66b40b4dc7413d8baeb8e3102a777e6f0afcdab62e8643",
+            "mode": "100644"
+        },
+        "scripts/worker-cap.mjs": {
+            "sha256": "132ab4784788556b8c9e4fc49a3571c7e7860e44650f2e41306d9dc9c542a1db",
             "mode": "100644"
         }
     },
     "block": {
-        "sha256": "46037d25bbd598099bcb804fa95cbe2dc3d19b5e270e4c640c67fe1320cca83e"
+        "sha256": "2eab7cf89c83a10387833c0a3209e3fceeaa936a765322790d9244a25c7d850c"
     },
     "tests": [
         "scripts/audit-gate.test.mjs",
@@ -230,11 +242,14 @@
         "scripts/mutation-changed.test.mjs",
         "scripts/probe.test.mjs",
         "scripts/quiet-ports.test.mjs",
+        "scripts/red-first.test.mjs",
         "scripts/run-on-free-port.test.mjs",
         "scripts/server-group.test.mjs",
         "scripts/test-one.test.mjs",
         "scripts/trace-report.test.mjs",
         "scripts/verify-measure.test.mjs",
-        "scripts/verify-push.test.mjs"
+        "scripts/verify-push.test.mjs",
+        "scripts/wait-for-load.test.mjs",
+        "scripts/worker-cap.test.mjs"
     ]
 }

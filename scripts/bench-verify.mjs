@@ -9,16 +9,28 @@
  * drifts narrower than the gate; the fix is to have no second list.
  *
  * `--run <script>` runs a gate script's leaf steps (`expandSteps`) in order and stops at the first red
- * (`runSteps`), so the push can say which step failed.
+ * (`runSteps`), so the push can say which step failed: one line per green step, a short block for a red
+ * one (its failure lines and the path of its full log), one closing line.
  *
  * Usage: node scripts/bench-verify.mjs [--run <script>]
  */
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import {
+    closeSync,
+    existsSync,
+    mkdirSync,
+    openSync,
+    readdirSync,
+    readFileSync,
+    writeFileSync
+} from 'node:fs';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 
+import { OUTPUT_LIMIT_BYTES } from './child-output.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
+import { overrideNote } from './worker-cap.mjs';
 
 /**
  * Turns the `&&`-chained verify script into labelled steps.
@@ -126,10 +138,60 @@ export const expandSteps = (scripts, name, trail = []) => {
     });
 };
 
+export const STEP_LOG_DIR = '.gate-logs';
+const RED_SUMMARY_LINES = 12;
+const FAILURE_LINE = /\b(?:FAIL|AssertionError|[Ee]rror|failed)\b|[✖✗×]|\[warn\]/;
+// `Tests  10068 passed (10068)` from vitest, `12 passed (3.4s)` from Playwright.
+const PASS_COUNT = /^\s*(Tests\s+\d+ passed|\d+ passed)\b/m;
+
+const cut = (line) => (line.length > 200 ? `${line.slice(0, 197)}...` : line);
+
+/** The pass count a tool printed, as `Tests 10068 passed`; empty when it printed none. */
+const passCount = (output) => PASS_COUNT.exec(output)?.[1].replaceAll(/\s+/g, ' ') ?? '';
+
+/** At most RED_SUMMARY_LINES lines of a failed step: the first lines that name a failure, else the last lines. */
+const failureLines = (output) => {
+    const lines = output.split('\n').filter((line) => line.trim() !== '');
+    const named = lines.filter((line) => FAILURE_LINE.test(line));
+    return (
+        named.length > 0 ? named.slice(0, RED_SUMMARY_LINES) : lines.slice(-RED_SUMMARY_LINES)
+    ).map(cut);
+};
+
+/** The text of every step log a run left under `cwd`, one after the other; empty when there is none. */
+export const readStepLogs = (cwd) => {
+    const dir = path.join(cwd, STEP_LOG_DIR);
+    return existsSync(dir)
+        ? readdirSync(dir)
+              .sort()
+              .map((name) => `\n${readFileSync(path.join(dir, name), 'utf8')}`)
+              .join('')
+        : '';
+};
+
+/** A step's output goes to its own log file; both are undefined where no file can be opened, and the step keeps the terminal. */
+const openStepLog = (cwd, target, index, label) => {
+    const name = `${target}-${String(index + 1).padStart(2, '0')}-${label}`.replaceAll(
+        /[^\w.-]+/g,
+        '_'
+    );
+    const logPath = path.join(cwd, STEP_LOG_DIR, `${name}.log`);
+    try {
+        mkdirSync(path.dirname(logPath), { recursive: true });
+        return { logPath, fd: openSync(logPath, 'w') };
+    } catch {
+        return { logPath: undefined, fd: undefined };
+    }
+};
+
 /**
- * Runs the steps in order, output inherited, and stops at the first red: one line names each step, one
- * verdict line ends the run. Returns the failed step's status, 1 for a signal or a step that cannot
+ * Runs the steps in order and stops at the first red. Each step's output goes to its own file under
+ * `.gate-logs/`: a green step prints one line (name, its pass count when the tool printed one, seconds); a
+ * red step prints at most twelve failure lines, `full log: <path>` and the verdict line that ends the run.
+ * A step whose log cannot be opened keeps the terminal, so no output is lost. Returns the failed step's status, 1 for a signal or a step that cannot
  * start. The failed label goes to `stepFile` (`GATE_TRACE_STEP_FILE`; no step sees it). `node_modules/.bin` leads PATH.
+ * A step's own `env` is laid over the run's, so a variable the step sets beats the push's; one line names a
+ * variable it replaced with a different value.
  */
 export const runSteps = (
     steps,
@@ -151,15 +213,26 @@ export const runSteps = (
     const elapsed = () => ((performance.now() - start) / 1000).toFixed(1);
 
     for (const [index, step] of steps.entries()) {
-        console.log(
-            `→ step ${String(index + 1)}/${String(steps.length)} ${step.label}: ${[step.command, ...step.args].join(' ')}`
-        );
+        const position = `${String(index + 1)}/${String(steps.length)}`;
+        const stepStart = performance.now();
+        for (const [name, value] of Object.entries(step.env ?? {})) {
+            const inherited = childEnv[name];
+            if (inherited !== undefined && inherited !== '' && inherited !== value) {
+                console.log(overrideNote({ name, inherited, value }));
+            }
+        }
+        const { logPath, fd } = openStepLog(cwd, target, index, step.label);
         const result = spawnSync(step.command, step.args, {
-            stdio: 'inherit',
+            stdio: fd === undefined ? 'inherit' : ['inherit', fd, fd],
             shell: false,
             cwd,
-            env: childEnv
+            env: { ...childEnv, ...step.env },
+            maxBuffer: OUTPUT_LIMIT_BYTES
         });
+        if (fd !== undefined) closeSync(fd);
+        const output = stripVTControlCharacters(
+            logPath === undefined ? '' : readFileSync(logPath, 'utf8')
+        );
         // The verdict is taken BEFORE any normalisation, so a child killed by a signal cannot read as a pass.
         if (result.status !== 0) {
             const code = result.status ?? 1;
@@ -168,6 +241,8 @@ export const runSteps = (
                     result.error?.message ?? `${step.label} was killed by ${result.signal}`
                 );
             }
+            for (const line of failureLines(output)) console.error(line);
+            if (logPath !== undefined) console.error(`full log: ${logPath}`);
             try {
                 if (stepFile) writeFileSync(stepFile, step.label, 'utf8');
             } catch {
@@ -178,6 +253,11 @@ export const runSteps = (
             );
             return code;
         }
+        const count = passCount(output);
+        const seconds = ((performance.now() - stepStart) / 1000).toFixed(1);
+        console.log(
+            `✓ step ${position} ${step.label}${count === '' ? '' : ` (${count})`} ${seconds} s`
+        );
     }
 
     console.log(`✓ ${target}: ${String(steps.length)} steps passed in ${elapsed()} s`);

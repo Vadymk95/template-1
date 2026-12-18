@@ -9,6 +9,9 @@
  * vitest by default, or jest. `--no-install` so a missing `node_modules` cannot make npx fetch another
  * runner than the one the repository pins.
  *
+ * A vitest `--maxWorkers` flag is mirrored into VITEST_MAX_WORKERS (scripts/worker-cap.mjs): vitest reads the
+ * variable after the flag, so an inherited one would win. The line says when it replaced a different value.
+ *
  * Usage: node scripts/test-one.mjs <file | -t name | --testNamePattern=name> [runner arguments...]
  */
 import { spawnSync } from 'node:child_process';
@@ -17,6 +20,7 @@ import { writeFileSync } from 'node:fs';
 import { readRunner } from './check-coverage.mjs';
 import { STEP_FILE_VARIABLE } from './gate-trace.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
+import { mirroredWorkersEnv } from './worker-cap.mjs';
 
 const REFUSED_STEP = 'test:one refused: no file and no -t';
 const RUNNER_ARGUMENTS = {
@@ -82,6 +86,17 @@ export const runTestOne = ({
     }
     const childEnv = { ...env };
     delete childEnv[STEP_FILE_VARIABLE];
+    if (runner === 'vitest') {
+        // vitest reads VITEST_MAX_WORKERS after its flag, so an inherited value would beat `--maxWorkers`.
+        try {
+            const { env: mirrored, note } = mirroredWorkersEnv({ words: args, env });
+            Object.assign(childEnv, mirrored);
+            if (note !== undefined) log(note);
+        } catch (error) {
+            log(`test-one: ${error.message}`);
+            return 1;
+        }
+    }
     const result = spawn('npx', [...RUNNER_ARGUMENTS[runner], ...args], {
         stdio: 'inherit',
         shell: false,
