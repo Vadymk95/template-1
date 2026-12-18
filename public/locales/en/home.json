@@ -30,7 +30,7 @@
         },
         "push": {
             "title": "Push",
-            "text": "The pre-push hook runs the gate once, phase-aware: before the first deploy it skips the heavy stages out loud; after it, the whole gate on every browser engine."
+            "text": "The pre-push hook runs the gate once, phase-aware: the template repository skips the heavy stages out loud; a fork runs the whole gate on every browser engine from its first push."
         },
         "ci": {
             "title": "CI",

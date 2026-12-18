@@ -117,6 +117,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from '
 import path from 'node:path';
 
 import { OUTPUT_LIMIT_BYTES } from './child-output.mjs';
+import { readPhase } from './gate-trace.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
 
 export const DOC_FILES = [
@@ -2840,7 +2841,8 @@ export const run = ({ root, today }) => {
 
     const logPath = path.join(root, '.gate-trace.log');
     const rows = existsSync(logPath) ? parseTraceRows(readFileSync(logPath, 'utf8')) : [];
-    const phase = process.env.GATE_PHASE === 'full' ? 'full' : String(tiers.phase ?? '');
+    // The tracer's own rule, so the key matches the phase column the push wrote.
+    const phase = readPhase(root);
     /* One baseline cannot serve both phases: phase 0 skips the heavy stages, so its push is a
        different measurement from the full chain. The stored file is keyed by label AND phase. */
     const pushMoment = tiers.moments?.push ?? {};

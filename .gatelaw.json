@@ -1,6 +1,6 @@
 {
     "kit": "gatelaw",
-    "commit": "753b4423cea3e159576883357cb94677dc8eb701",
+    "commit": "e6205ecb111e9122a0b83571ece3607d1c71c229",
     "profile": "spa",
     "files": {
         ".cursor/commands/docs.md": {
@@ -24,7 +24,7 @@
             "mode": "100644"
         },
         ".cursor/rules/agent-pipeline.mdc": {
-            "sha256": "0139e36ae8715a25ca777ef48fe4c8566ab56ed47c0db5a9de44ce03d5b02c1b",
+            "sha256": "1408eed1c18a6e08718a2261335b46ec0e5d42b7dcf6f7e92ac77352d42d97eb",
             "mode": "100644"
         },
         ".cursor/rules/global.mdc": {
@@ -40,7 +40,7 @@
             "mode": "100644"
         },
         ".cursor/templates/LANE.md": {
-            "sha256": "15563584d0003f4abbcb13ff73f4aa04b80c660ea8891eb931d2cc65519cd45c",
+            "sha256": "06b67e363f3723ad3ae03a0c2292fac57900ca87bb139170abbf8b5fb310a5f6",
             "mode": "100644"
         },
         ".cursor/templates/PLAN.md": {
@@ -56,7 +56,7 @@
             "mode": "100644"
         },
         "scripts/bench-verify.mjs": {
-            "sha256": "c66f9f6f7b44f61a65dad1239eac9f21cb87c6b8f00a18a39f6226a17378df83",
+            "sha256": "70c1c2ab0a8dbccf99cc2bb21a8f09029a30b8a8e50612f644d23717c71cca10",
             "mode": "100644"
         },
         "scripts/check-coverage.mjs": {
@@ -116,7 +116,7 @@
             "mode": "100644"
         },
         "scripts/docs-check.mjs": {
-            "sha256": "53c6867b32af961f713ffeb6914145cf183458b5397f700f1f7dd53285645013",
+            "sha256": "bfc15dfbc101ca3f23c6ae53d2abd2a54b57c595297a27ecbbe57f0cdece59f1",
             "mode": "100644"
         },
         "scripts/docs-trigger.mjs": {
@@ -136,7 +136,7 @@
             "mode": "100644"
         },
         "scripts/gate-trace.mjs": {
-            "sha256": "379b694a4a4729465ceb03c1124ed9fd630b00fdc92d1262342eeb43900a997b",
+            "sha256": "37029a789b38645c9b44eb841041c495f05fa25df69ec17571c60bd98313f626",
             "mode": "100644"
         },
         "scripts/is-entry-point.mjs": {
@@ -196,7 +196,7 @@
             "mode": "100644"
         },
         "scripts/verify-push.mjs": {
-            "sha256": "f67c93d4fbb6b968a61bb0916dfffb041f1a2d16bcbe0d1b13ab31998b79e8f6",
+            "sha256": "7e8e1499339c31b02e68dab41c74bc35732b5496d6829b84294bf300bf8086a2",
             "mode": "100644"
         },
         "scripts/wait-for-load.mjs": {
@@ -209,7 +209,7 @@
         }
     },
     "block": {
-        "sha256": "2eab7cf89c83a10387833c0a3209e3fceeaa936a765322790d9244a25c7d850c"
+        "sha256": "924110023576dce5a3bade69a57b4686069cb889a78ec1d2aecfd5699a76d307"
     },
     "tests": [
         "scripts/audit-gate.test.mjs",

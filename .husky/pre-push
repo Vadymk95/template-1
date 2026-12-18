@@ -10,8 +10,8 @@ if [ -s "$NVM_DIR/nvm.sh" ]; then
 fi
 
 # verify:push is PHASE-AWARE (scripts/verify-push.mjs reads scripts/gate-tiers.json):
-# phase 0 (scaffold, pre-deploy) runs verify:scaffold:push and loudly SKIPS the stages that need a
-# build — no prod boundary exists yet to guard; phase 1 (deployed) runs the whole gate
+# phase 0 (the template repository itself) runs verify:scaffold:push and loudly SKIPS the stages
+# that need a build; phase 1, or a fork (.template-origin.json), runs the whole gate
 # (the CI gate chain, the dev smoke, every browser engine). CI runs only a build for a
 # pull request, and that chain for a Dependabot one. The harness tests live in gatelaw, so no
 # push leaves a test out.

@@ -17,6 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { MANIFEST_PATH, matchesGlob } from './check-gate-integrity.mjs';
 import { checkPathsAndScripts, extractTokens, listDocFiles, listRepoFiles } from './docs-check.mjs';
+import { ORIGIN_FILE } from './fork-init.mjs';
+import { FORK_MARKER } from './gate-trace.mjs';
 
 // Resolved from the repo root, not from `import.meta.url`: vitest serves this module over its own
 // transform URL, so the file-URL form would not locate the script on disk.
@@ -542,6 +544,12 @@ describe('fork-init, the script itself', () => {
         for (const command of spawned) {
             expect(['process.execPath', "'git'"]).toContain(command);
         }
+    });
+
+    // A rename on either side would silently turn the fork's full push gate off; this file is
+    // removed from a fork, so the pin lives only where both names still exist.
+    it('fork-init writes the marker the push gate reads', () => {
+        expect(ORIGIN_FILE).toBe(FORK_MARKER);
     });
 });
 

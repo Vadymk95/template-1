@@ -149,13 +149,23 @@ const cut = (line) => (line.length > 200 ? `${line.slice(0, 197)}...` : line);
 /** The pass count a tool printed, as `Tests 10068 passed`; empty when it printed none. */
 const passCount = (output) => PASS_COUNT.exec(output)?.[1].replaceAll(/\s+/g, ' ') ?? '';
 
-/** At most RED_SUMMARY_LINES lines of a failed step: the first lines that name a failure, else the last lines. */
+// Jest's `●` test name (not its `● Console` block) and its Expected/Received pair say what broke; its
+// repeated `FAIL <file>` lines would otherwise fill the cap before either shows.
+const KEY_LINE = /^\s*(?:●\s+(?!Console\b)|(?:Expected|Received)\b)/;
+
+/** At most RED_SUMMARY_LINES distinct lines of a failed step: key lines first, then the rest that name a failure, in output order; else the last lines. */
 const failureLines = (output) => {
     const lines = output.split('\n').filter((line) => line.trim() !== '');
-    const named = lines.filter((line) => FAILURE_LINE.test(line));
-    return (
-        named.length > 0 ? named.slice(0, RED_SUMMARY_LINES) : lines.slice(-RED_SUMMARY_LINES)
-    ).map(cut);
+    const named = [
+        ...new Set(lines.filter((line) => FAILURE_LINE.test(line) || KEY_LINE.test(line)))
+    ];
+    if (named.length === 0) {
+        return lines.slice(-RED_SUMMARY_LINES).map(cut);
+    }
+    const key = named.filter((line) => KEY_LINE.test(line)).slice(0, RED_SUMMARY_LINES);
+    const rest = named.filter((line) => !KEY_LINE.test(line));
+    const picked = new Set([...key, ...rest.slice(0, RED_SUMMARY_LINES - key.length)]);
+    return named.filter((line) => picked.has(line)).map(cut);
 };
 
 /** The text of every step log a run left under `cwd`, one after the other; empty when there is none. */

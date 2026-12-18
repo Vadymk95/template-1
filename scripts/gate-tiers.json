@@ -1,7 +1,7 @@
 {
     "_description": "The gate discipline as data. scripts/trace-report.mjs reads this instead of hardcoding stage names; scripts/verify-push.mjs reads `phase`. Editing THIS file is how the discipline changes; the analyser names no stage. `checks.<name>.chain` is the ONE readable view of the stages a gate script runs, in order: package.json defines what runs, scripts/docs-check.mjs derives the chain from it and fails on any difference, and no other file lists the stages. Docs: .cursor/brain/VERIFICATION.md (phases + triggers).",
     "phase": 0,
-    "_phaseMeaning": "0 = scaffold (pre-deploy): the push gate runs verify:scaffold:push and skips the stages only a deployed build can answer \u2014 there is no prod boundary to guard before the first deploy. 1 = deployed: the push gate runs verify:full, the whole gate of this repository (stages: checks.verify:full.chain), on every engine: scripts/verify-push.mjs sets CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit for that run and runs the cross-engine selection check first. Remote CI runs none of it for a pull request. Flip with a one-line commit at the FIRST DEPLOY; GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
+    "_phaseMeaning": "0 = this template repository itself, before it is forked: the push gate runs verify:scaffold:push and skips the stages that need a build, because the template has no prod boundary to guard. A fork (a repository with .template-origin.json) always runs the full gate, whatever this value says. 1 = the full gate: the push gate runs verify:full, the whole gate of this repository (stages: checks.verify:full.chain), on every engine: scripts/verify-push.mjs sets CROSS_BROWSER=1 and PLAYWRIGHT_BROWSERS=chromium,firefox,webkit for that run and runs the cross-engine selection check first. Remote CI runs none of it for a pull request. GATE_PHASE=full overrides per run (template maintainers push gate machinery with it).",
     "checks": {
         "verify:iter": {
             "class": "code",
@@ -34,7 +34,7 @@
         },
         "verify:scaffold:push": {
             "class": "code",
-            "description": "what the push runs in phase 0, before the first deploy",
+            "description": "what the push runs in phase 0, the template repository itself",
             "chain": "audit:gate -> lock:age -> verify:scaffold"
         },
         "verify:measure": {

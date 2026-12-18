@@ -107,7 +107,7 @@ monthly with two npm pull requests at most, and the scheduled scans stay. The ru
 - The two jobs read the pull request author with opposite operators, so exactly one of them runs, also when a
   person pushes onto a Dependabot branch. A skipped required job reports success, so no other job may carry a
   condition. `scripts/ci-workflow.test.mjs` pins both.
-- At phase 0 `build` is the only production build check before the first deploy: nothing else builds a pull request.
+- At phase 0 (the template repository itself; a fork runs the whole gate) `build` is the only production build check: nothing else builds a pull request.
 - The commit hook no longer runs the repo-wide oxlint, formatting and type pass (6.0 s warm, measured): the push runs them.
 - The first `build` run on a real pull request sets the new billed-minute figure; the old one is 7 to 8 for `ci.yml` alone.
 - The Playwright browser cache in `verify` is keyed on the installed `@playwright/test` manifest, not on the lock file
