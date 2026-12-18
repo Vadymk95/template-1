@@ -17,10 +17,8 @@ Production-ready React 19 SPA template. Stack and versions: the table in `.curso
 ## Critical rules
 
 - **Tailwind v4**: no `tailwind.config.ts`; theme in `src/index.css` (`@theme inline {}`), dark mode via `.dark`.
-- **Components**: logic in `useComponentName.ts` beside the component; explicit in/out (`const X: FunctionComponent<Props> = () => …` or an explicit return type); interface callbacks in property style. ESLint enforces both.
-- **Pages** are lazy (`PageName.tsx` + `index.ts` with `lazy()`) under `WithSuspense`. **Stores**: Zustand with `createSelectors` in `src/store/<domain>/`, tests alongside.
-- **i18n**: every user-visible string goes through `t()`. **Imports**: `@/` alias only, never `../../`.
-- **Reuse first**: search for an existing function, util, component or constant before creating one; match the surrounding file.
+- **Components**: logic in `useComponentName.ts` beside the component; explicit in/out (`const X: FunctionComponent<Props> = () => …` or an explicit return type); interface callbacks in property style. ESLint enforces both. **Pages** are lazy (`PageName.tsx` + `index.ts` with `lazy()`) under `WithSuspense`. **Stores**: Zustand with `createSelectors` in `src/store/<domain>/`, tests alongside.
+- **i18n**: every user-visible string goes through `t()`. **Imports**: `@/` alias only, never `../../`. **Reuse first**: search for an existing function, util, component or constant before creating one; match the surrounding file.
 - **Content variance**: UI that renders authored copy is proven against content it has NOT seen (`minimal` / `typical` / `long` / `unbroken` text, `none` / `one` / `many` collections) on `/dev/ui/content-stress` (`e2e/dev/content-stress.spec.ts`; widths in `DECISIONS.md`); assembled pages by `e2e/layout-geometry.spec.ts`. Add a case with every content-bearing component, as a `test.step` or an extra assertion in the existing test, never a new `test(` (the suite ceiling in `gate-tiers.json` counts those calls). A wrap class with no red-to-green proof is deleted. Rendering differences are measured, not predicted: `CROSS_BROWSER=1` adds Firefox and WebKit to the geometry specs.
 
 ## Commands / the gate
@@ -51,8 +49,7 @@ npm run test:mutation:changed # survivors on the lines this change touches; a lo
 # What the law leaves to this table (one line each, no role tag):
 # worker cap: vitest `--maxWorkers=2`; Playwright `--workers=2`
 # re-run after a red push: name the failed spec files; Playwright's `--last-failed` also re-runs the tests a capped run never reached, so use it only on a red that finished under the cap; vitest has no such record
-# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`
-# the gate trace log: `.gate-trace.log` (gitignored)
+# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`; the gate trace log: `.gate-trace.log` (gitignored)
 ```
 
 <!-- shared-harness:begin -->
@@ -178,8 +175,7 @@ that review is the approval.
 ## Working agreements
 
 - **Bootstrap after clone**: `npm run prepare` once (`.npmrc` disables lifecycle scripts, so husky does not self-install; `verify:iter` and `verify` fail loudly without hooks, and a push from a clone without them runs no gate). `.npmrc` `min-release-age=3` (days): a brand-new package or an urgent patch needs `npm install <pkg> --min-release-age=0`. The lockfile obeys the same cooldown: `npm run lock:age` (a network-bound check) fails a changed `name@version` younger than `min-release-age`. Prefer waiting out the cooldown. An agent never runs the `--min-release-age=0` install and never edits `scripts/lock-age-allowlist.json` (an agent's classifier refuses both); the operator runs the bypass install and lists the row (reason, expiry no later than the day the version is old enough on its own).
-- **Zero warnings** (`eslint --max-warnings 0`, `oxlint --deny-warnings`): fix the cause, never downgrade a rule or sprinkle `eslint-disable`. A directive that must stay names its rule and carries its reason (`-- why`). A rule wrong for a class of files gets a documented file-scoped override in `eslint.config.js`.
-- **Complexity ratchet**: `complexity` 10 / `max-depth` 3 / `max-params` 4 / `max-lines-per-function` 120 / `max-lines` 200 over `src/**`, tests exempt. A hit means new drift: split the function. Raising a number needs a fresh measurement (`DECISIONS.md`).
+- **Zero warnings** (`eslint --max-warnings 0`, `oxlint --deny-warnings`): fix the cause, never downgrade a rule or sprinkle `eslint-disable`. A directive that must stay names its rule and carries its reason (`-- why`). A rule wrong for a class of files gets a documented file-scoped override in `eslint.config.js`. **Complexity ratchet**: `complexity` 10 / `max-depth` 3 / `max-params` 4 / `max-lines-per-function` 120 / `max-lines` 200 over `src/**`, tests exempt. A hit means new drift: split the function. Raising a number needs a fresh measurement (`DECISIONS.md`).
 - **Mutation score** shows whether tests would CATCH a wrong implementation; coverage only shows they RUN it. `thresholds.break` in `stryker.config.json` is a measured floor: raise it after a good run, never lower it to go green.
 - **Machine-agnostic configs**: no absolute local paths (the VS Code i18next extension rewrites `i18next.i18nPaths`: keep them relative), and no DURATION measured on one machine. `gate-tiers.json` holds a ratio and a sample size; the gate calibrates its own baseline into the gitignored `.gate-budget.json`.
 
@@ -187,10 +183,8 @@ that review is the approval.
 
 `scripts/version-holds.json` is the list (range, reason, lift condition, evidence). `scripts/check-version-holds.mjs`, inside `verify`, fails a manifest or lockfile outside a range and a missing Dependabot `ignore`. Why: `DECISIONS.md`.
 
-- **`vitest` + `@vitest/coverage-v8` stay 4.x** (vitest 5 collapses the Stryker gate). **`msw` stays 2.x**: no `overrides` entry to paper over msw 3.
-- **TypeScript stays `~6.0.x`** (typescript-eslint peer). **`@types/node` stays 24.x** (matches `engines.node`, whose floor `scripts/check-engines-floor.mjs` keeps at what the lockfile needs).
-- **ESLint + `@eslint/js` stay 10.x**: keep the `$eslint` `overrides` for `eslint-plugin-react` and `eslint-plugin-jsx-a11y`, never `--legacy-peer-deps`; `settings.react.version` stays a literal, never `'detect'`.
-- **`oxlint` tilde-tracks `eslint-plugin-oxlint`** (lockstep releases).
+- **`vitest` + `@vitest/coverage-v8` stay 4.x** (vitest 5 collapses the Stryker gate). **`msw` stays 2.x**: no `overrides` entry to paper over msw 3. **TypeScript stays `~6.0.x`** (typescript-eslint peer). **`@types/node` stays 24.x** (matches `engines.node`, whose floor `scripts/check-engines-floor.mjs` keeps at what the lockfile needs).
+- **ESLint + `@eslint/js` stay 10.x**: keep the `$eslint` `overrides` for `eslint-plugin-react` and `eslint-plugin-jsx-a11y`, never `--legacy-peer-deps`; `settings.react.version` stays a literal, never `'detect'`. **`oxlint` tilde-tracks `eslint-plugin-oxlint`** (lockstep releases).
 
 ## Out of scope (ask before touching)
 
@@ -202,4 +196,4 @@ Branch, push the branch (the push runs the whole gate), open a PR, merge when CI
 
 ## Maintaining this file
 
-Keep it under 200 lines. Add a rule when an agent or developer makes the same mistake twice: one line tied to the observed failure. Prune stale lines; a bloated file reduces compliance. Depth lives in `.cursor/brain/`.
+Keep it at most 200 lines (`docs:check` fails above that). Add a rule when an agent or developer makes the same mistake twice: one line tied to the observed failure. Prune stale lines; a bloated file reduces compliance. Depth lives in `.cursor/brain/`.
