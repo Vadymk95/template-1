@@ -5,14 +5,12 @@
  * `docs:check` takes seconds and reads the whole repository, so it runs only when the change touches
  * docs, rules, commands, brain files, workflows, hooks, the tier data, the checker itself,
  * `package.json` (the scripts the docs name), or `.gatelaw.json` and the files it lists (the drift
- * check). This file is the ONE place that condition lives: the pre-commit hook runs it with `--staged`
- * and the iterate chain runs it on the working tree, so the two cannot disagree. The decision and the
- * run are one script on purpose: a crash here exits non-zero, where a hook's `if grep` would read it
- * as "not needed".
+ * check). This file is the ONE place that condition lives, and the pre-commit hook is its only caller. The
+ * decision and the run are one script on purpose: a crash here exits non-zero, where a hook's
+ * `if grep` would read it as "not needed".
  *
  * Usage (from the repository root):
- *   node scripts/docs-trigger.mjs            # files that differ from HEAD, deleted ones included, plus untracked
- *   node scripts/docs-trigger.mjs --staged   # the staged files (the commit hook)
+ *   node scripts/docs-trigger.mjs --staged   # the staged files (the commit hook); no other mode
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -20,7 +18,6 @@ import path from 'node:path';
 
 import { OUTPUT_LIMIT_BYTES } from './child-output.mjs';
 import { isEntryPoint } from './is-entry-point.mjs';
-import { changedFiles } from './lint-changed.mjs';
 
 export const DOCS_TRIGGER =
     /\.(?:md|mdc)$|^\.cursor\/|^\.github\/|^\.husky\/|^scripts\/gate-tiers\.json$|^scripts\/docs-check\.|^package\.json$|^\.gatelaw\.json$/;
@@ -63,11 +60,14 @@ const main = () => {
         console.error(`docs-trigger: unknown argument ${unknown}`);
         process.exit(1);
     }
+    // A caller that forgot the flag must fail, not skip the check on files nobody staged.
+    if (!args.includes('--staged')) {
+        console.error('docs-trigger: --staged is required');
+        process.exit(1);
+    }
 
     const cwd = process.cwd();
-    const files = args.includes('--staged')
-        ? stagedFiles(cwd)
-        : changedFiles({ cwd, deleted: true });
+    const files = stagedFiles(cwd);
     if (!touchesDocs(files, syncedFiles(cwd))) {
         console.log('docs-trigger: no docs-class file changed, docs:check skipped');
         return;

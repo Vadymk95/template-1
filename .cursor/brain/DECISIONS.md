@@ -803,6 +803,8 @@ the holes that reproduced and sit on a path a fork or a real incident would hit.
 **Evidence:** https://github.com/Vadymk95/template-1/commit/cb92490 and
 https://github.com/Vadymk95/template-1/commit/ce22788
 
+Superseded 2026-12-20: the iterate chain no longer runs `docs-trigger`; the commit hook is its only caller.
+
 ## [2026-10] zizmor audits the workflow files
 
 **Status:** in force. The `zizmor` job in `security.yml` ("Workflow audit (zizmor)") runs on every
