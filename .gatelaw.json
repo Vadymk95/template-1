@@ -1,6 +1,6 @@
 {
     "kit": "gatelaw",
-    "commit": "e6205ecb111e9122a0b83571ece3607d1c71c229",
+    "commit": "b9df443dde6c36c79a8e53300e139fd17ed531e2",
     "profile": "spa",
     "files": {
         ".cursor/commands/docs.md": {
@@ -40,7 +40,7 @@
             "mode": "100644"
         },
         ".cursor/templates/LANE.md": {
-            "sha256": "06b67e363f3723ad3ae03a0c2292fac57900ca87bb139170abbf8b5fb310a5f6",
+            "sha256": "5b94784855b49427677d38935ae73992ea97b621459ba06bae6983b2adc308f3",
             "mode": "100644"
         },
         ".cursor/templates/PLAN.md": {
