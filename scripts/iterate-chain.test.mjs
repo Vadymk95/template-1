@@ -23,13 +23,15 @@ const hookCommands = readFileSync('.husky/pre-commit', 'utf8')
 
 // Every check the commit hook runs, and the step of the iterate chain that finds the same refusal first.
 // A hook command with no row here fails the last case: add its iterate counterpart, or say why it has none.
+// null = the hook owns the check and the iterate chain has no twin of it: the sibling, format and docs
+// checks left the chain because they changed no outcome there.
 const HOOK_COUNTERPART = {
     'npx --no-install lint-staged': null,
-    'node scripts/check-test-siblings.mjs': 'node scripts/check-test-siblings.mjs --changed',
+    'node scripts/check-test-siblings.mjs': null,
     'npm run lint:oxlint': 'npm run lint:oxlint',
-    'npm run format:check': 'node scripts/format-changed.mjs',
+    'npm run format:check': null,
     'npm run typecheck': 'npm run typecheck',
-    'node scripts/docs-trigger.mjs': 'node scripts/docs-trigger.mjs',
+    'node scripts/docs-trigger.mjs': null,
     // Only named in the hook's remedy message.
     'npm run fix': null
 };
@@ -50,18 +52,7 @@ describe('the iterate chain', () => {
         expect(existsSync(scope)).toBe(true);
     });
 
-    it('checks the siblings of the changed files, the format of the changed files and the docs drift', () => {
-        for (const step of [
-            'node scripts/check-test-siblings.mjs --changed',
-            'node scripts/format-changed.mjs',
-            'node scripts/docs-trigger.mjs'
-        ]) {
-            expect(iterateSteps, step).toContain(step);
-            expect(existsSync(step.split(' ')[1]), step).toBe(true);
-        }
-    });
-
-    it('runs every check the commit hook runs (lint-staged is its autofix, not a check)', () => {
+    it('runs the counterpart of every hook check that has one (lint-staged is its autofix, not a check)', () => {
         expect(hookCommands.length).toBeGreaterThan(0);
         for (const command of hookCommands) {
             expect(HOOK_COUNTERPART, `the hook runs "${command}"`).toHaveProperty(command);

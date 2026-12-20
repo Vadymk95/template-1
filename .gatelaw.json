@@ -1,6 +1,6 @@
 {
     "kit": "gatelaw",
-    "commit": "b9df443dde6c36c79a8e53300e139fd17ed531e2",
+    "commit": "f0a8e243ac0ac787e76e8df29365ea8d21c2d2de",
     "profile": "spa",
     "files": {
         ".cursor/commands/docs.md": {
@@ -92,7 +92,7 @@
             "mode": "100644"
         },
         "scripts/check-test-siblings.mjs": {
-            "sha256": "65ff7aeadf2f0965b8f568a0eb28e9e69cab4d94db4e43e0cb9e6d0dbfe249d0",
+            "sha256": "7a7f8cbce292c3506738b1eb76d9752b7d41a89f5ba852a5cadeabf802e4fe6e",
             "mode": "100755"
         },
         "scripts/check-version-holds.mjs": {
@@ -111,16 +111,12 @@
             "sha256": "1dae032b46c15b015fda9c08942bfac92e3fa0354fe3aa642cc3f829079b0076",
             "mode": "100644"
         },
-        "scripts/dependabot-auto-merge.sh": {
-            "sha256": "ee70e2ebfabd899ff364fa9e2b55485a919578acf15dfc0643fd243712c4b163",
-            "mode": "100644"
-        },
         "scripts/docs-check.mjs": {
             "sha256": "bfc15dfbc101ca3f23c6ae53d2abd2a54b57c595297a27ecbbe57f0cdece59f1",
             "mode": "100644"
         },
         "scripts/docs-trigger.mjs": {
-            "sha256": "f6a8657343947094da4d7278111f2bf28107a3409c8e8840535af8918a39f5f1",
+            "sha256": "feb523a752c82c92f344cf5982c1c27717d7706b513dac5f06bf57d6369f9b22",
             "mode": "100644"
         },
         "scripts/ensure-playwright.mjs": {
@@ -129,10 +125,6 @@
         },
         "scripts/eslint-hook-location.mjs": {
             "sha256": "02059dba36b28abaa7a804680742e4ec288dd1dcd83299fbc17328d2419194f8",
-            "mode": "100644"
-        },
-        "scripts/format-changed.mjs": {
-            "sha256": "9326033d652c0d4b4a905fb151ce696b612929b3f56bb3a1ab1052430f720a39",
             "mode": "100644"
         },
         "scripts/gate-trace.mjs": {
@@ -230,11 +222,9 @@
         "scripts/check-web-vitals-chunks.test.mjs",
         "scripts/child-output.test.mjs",
         "scripts/css-fingerprint.test.mjs",
-        "scripts/dependabot-auto-merge.test.mjs",
         "scripts/docs-check.test.mjs",
         "scripts/docs-trigger.test.mjs",
         "scripts/ensure-playwright.test.mjs",
-        "scripts/format-changed.test.mjs",
         "scripts/gate-tiers.self-tests.test.mjs",
         "scripts/gate-trace.test.mjs",
         "scripts/lint-changed.test.mjs",

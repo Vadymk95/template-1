@@ -10,9 +10,6 @@
 // index with an empty blob but a commit leaves it out, so it does not count either until it is
 // really staged.
 //
-// The one exception is `--changed`, the iterate chain's mode: nothing is staged yet while the author
-// works, so a test on disk counts there, and the commit hook then asks for it in the index.
-//
 // The very first commit has nothing earlier to compare with and is not judged, staged (no HEAD
 // yet) or in a range (no base): a fork's first commit is the whole template, starter files with
 // no sibling included.
@@ -23,7 +20,6 @@
 //       [--base <ref>] [--head <ref>]                    #   base: --base, else HEAD~1 under CI,
 //                                                        #   else the merge base with origin/master
 //   node scripts/check-test-siblings.mjs --range <base>[...<head>]   # the same, refs in one argument
-//   node scripts/check-test-siblings.mjs --changed       # working tree vs HEAD, tests on disk (iterate chain)
 //   node scripts/check-test-siblings.mjs <file> [file…]  # given files vs the working tree (tests)
 //
 // What is logic and what is exempt belongs to the repository's layout, so it is data:
@@ -37,7 +33,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { isEntryPoint } from './is-entry-point.mjs';
-import { changedFiles } from './lint-changed.mjs';
 
 // Exempt: tests themselves, type decls, barrels, constants, app shell, generated UI,
 // MSW mocks, test utils. These have no unit-testable logic of their own.
@@ -312,29 +307,14 @@ export const rangeChange = ({ git, env, baseRef, headRef }) => {
     };
 };
 
-/** What the working tree changed against HEAD, and the test files that are on disk beside it. */
-export const workingTreeChange = (root) => {
-    try {
-        return {
-            files: changedFiles({ cwd: root }),
-            exists: (file) => existsSync(path.join(root, file)),
-            heading:
-                'changed source files (working tree against HEAD) with no co-located *.test.* sibling:'
-        };
-    } catch (error) {
-        return { error: error instanceof Error ? error.message : String(error) };
-    }
-};
-
 /* ------------------------------------------------------------------------ arguments */
 
 const USAGE =
-    'usage: node scripts/check-test-siblings.mjs [--range [<base>[...<head>]] [--base <ref>] [--head <ref>] | --changed | <file> [file…]]';
+    'usage: node scripts/check-test-siblings.mjs [--range [<base>[...<head>]] [--base <ref>] [--head <ref>] | <file> [file…]]';
 
 export const parseArguments = (argv) => {
     const options = {
         range: false,
-        changed: false,
         baseRef: undefined,
         headRef: undefined,
         files: []
@@ -354,8 +334,6 @@ export const parseArguments = (argv) => {
                 spec = true;
                 index += 1;
             }
-        } else if (argument === '--changed') {
-            options.changed = true;
         } else if (argument === '--base' || argument === '--head') {
             // A ref that starts with `-` would be read by git as an option.
             if (value === undefined || value.startsWith('-')) {
@@ -371,11 +349,6 @@ export const parseArguments = (argv) => {
         }
     }
     const refs = options.baseRef !== undefined || options.headRef !== undefined;
-    if (options.changed && (options.range || refs || options.files.length > 0)) {
-        return {
-            error: '--changed cannot be combined with --range, --base, --head or file names'
-        };
-    }
     if (options.range && options.files.length > 0) {
         return { error: '--range takes no file arguments' };
     }
@@ -414,8 +387,6 @@ export const run = ({ argv = [], env = process.env, root = process.cwd(), git } 
     let change;
     if (named) {
         change = { files: options.files, exists: existsSync, heading: null };
-    } else if (options.changed) {
-        change = workingTreeChange(top);
     } else if (options.range) {
         change = rangeChange({
             git: ask,
@@ -447,11 +418,8 @@ export const run = ({ argv = [], env = process.env, root = process.cwd(), git } 
         const ext = file.endsWith('.tsx') ? 'tsx' : 'ts';
         lines.push(`  - ${file}  → add ${file.replace(/\.(ts|tsx)$/, `.test.${ext}`)}`);
     }
-    const staging = options.changed
-        ? '; the commit hook also wants the test `git add`ed'
-        : ', and only a tracked file counts (`git add` the test)';
     lines.push(
-        `\nTests must exist alongside source${staging}. Add the test, or if genuinely exempt list it under "siblings.exempt" in scripts/gate-tiers.json.\n`
+        `\nTests must exist alongside source, and only a tracked file counts (\`git add\` the test). Add the test, or if genuinely exempt list it under "siblings.exempt" in scripts/gate-tiers.json.\n`
     );
     return { code: 1, lines };
 };
