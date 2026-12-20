@@ -22,15 +22,13 @@ const hookCommands = readFileSync('.husky/pre-commit', 'utf8')
     .map((match) => match[1]);
 
 // Every check the commit hook runs, and the step of the iterate chain that finds the same refusal first.
-// A hook command with no row here fails the last case: add its iterate counterpart, or say why it has none.
+// A hook command with no row here fails the third case: add its iterate counterpart, or say why it has none.
+// A row the hook no longer runs fails the last case: the table pins both directions.
 // null = the hook owns the check and the iterate chain has no twin of it: the sibling, format and docs
 // checks left the chain because they changed no outcome there.
 const HOOK_COUNTERPART = {
     'npx --no-install lint-staged': null,
     'node scripts/check-test-siblings.mjs': null,
-    'npm run lint:oxlint': 'npm run lint:oxlint',
-    'npm run format:check': null,
-    'npm run typecheck': 'npm run typecheck',
     'node scripts/docs-trigger.mjs': null,
     // Only named in the hook's remedy message.
     'npm run fix': null
@@ -60,6 +58,14 @@ describe('the iterate chain', () => {
             if (counterpart !== null) {
                 expect(iterateSteps, `counterpart of "${command}"`).toContain(counterpart);
             }
+        }
+    });
+
+    it('still finds in the hook every command the table names, so a check dropped from the hook fails here', () => {
+        for (const command of Object.keys(HOOK_COUNTERPART)) {
+            expect(hookCommands, `the table names "${command}", the hook no longer does`).toContain(
+                command
+            );
         }
     });
 });
