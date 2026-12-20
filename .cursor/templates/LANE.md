@@ -34,7 +34,8 @@ tier law stay in `AGENTS.md`. The numbers below were measured in a fork: startin
   Break code on disk only to prove a NEW gate.
 - Keep short working notes in the scratch folder, so that a compaction costs one short re-read. The
   brief is self-contained: never read the lead's files.
-- Before the hand-back, stop every background run you started; name any you leave running, and why.
+- Start no sub-agent the brief does not name. Before the hand-back, stop every background run you
+  started; name any you leave running, and why.
 - Stop polishing at about 200 tool calls. A fix of a few lines on a lane past about 200K tokens of
   context goes to a fresh small agent with the plan row and the file, not to the long one.
 
