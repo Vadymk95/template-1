@@ -68,4 +68,10 @@ test('a refused save shows the server message and keeps what was typed', async (
 
     await expect(page.getByRole('alert').filter({ hasText: REFUSAL })).toBeVisible();
     await expect(page.getByLabel('Display name')).toHaveValue('taken');
+
+    await expectNoSevereA11yViolations(page);
+    // Reduced motion: no scan lands in the middle of a colour transition.
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await expect(page.locator('html')).toHaveClass(/\bdark\b/);
+    await expectNoSevereA11yViolations(page);
 });

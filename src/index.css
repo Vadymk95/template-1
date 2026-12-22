@@ -102,7 +102,7 @@
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
 
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 72.2% 50.6%;
     --destructive-foreground: 210 40% 98%;
 
     --border: 214.3 31.8% 91.4%;
@@ -142,8 +142,8 @@
     --accent: 217.2 32.6% 17.5%;
     --accent-foreground: 210 40% 98%;
 
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
+    --destructive: 0 90.6% 70.8%;
+    --destructive-foreground: 222.2 47.4% 11.2%;
 
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
@@ -200,17 +200,19 @@ html:not(.i18n-loading) .i18n-boot {
 }
 
 @layer base {
+    /* Tailwind v4 borders default to `currentColor`: every border takes the token unless a class says otherwise. */
+    *,
+    ::before,
+    ::after {
+        @apply border-border;
+    }
+
     body {
         @apply bg-background text-foreground min-h-screen antialiased;
         /*
-         * A single unbroken token — a URL, an untranslated identifier, a long product name — has
-         * nothing to wrap on and pushes the page sideways. Measured before this line existed: the
-         * content-stress fixture overflowed its 292px column by 172px at 390 with a 40-character
-         * token, and only at 390, which is why a guard proven at one width proves nothing.
-         *
-         * `break-word` and not `anywhere`: `anywhere` also shrinks intrinsic min-content size, which
-         * would silently change how flex and grid items size themselves everywhere. Where a flex item
-         * needs that, it opts in locally with `min-w-0` (see `e2e/dev/content-stress.spec.ts`).
+         * A single unbroken word has nothing to wrap on and pushes the page sideways.
+         * `break-word` and not `anywhere`: `anywhere` also shrinks the min-content size of flex
+         * and grid items.
          */
         overflow-wrap: break-word;
     }
