@@ -1,62 +1,41 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, type RenderOptions } from '@testing-library/react';
+import { createInstance } from 'i18next';
 import type { ReactElement, ReactNode } from 'react';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 
-import i18n from '@/lib/i18n';
-import { ALL_NAMESPACES, DEFAULT_LANGUAGE, DEFAULT_NAMESPACE } from '@/lib/i18n/constants';
-import { createQueryClient } from '@/lib/queryClient';
+import { DEFAULT_LANGUAGE, DEFAULT_NAMESPACE, NAMESPACES } from '@/shared/i18n/constants';
+import { createQueryClient } from '@/shared/lib/queryClient';
 
-// Load real translation files to avoid duplication
-// Using direct JSON imports - Vitest/Vite handles these correctly
-// Dynamic imports are not possible with TypeScript, so we use static imports
-// mapped to namespace constants
-import authTranslations from '@locales/en/auth.json';
-import commonTranslations from '@locales/en/common.json';
-import errorsTranslations from '@locales/en/errors.json';
-import homeTranslations from '@locales/en/home.json';
+import authEn from '@locales/en/auth.json';
+import commonEn from '@locales/en/common.json';
+import errorsEn from '@locales/en/errors.json';
+import homeEn from '@locales/en/home.json';
+import profileEn from '@locales/en/profile.json';
 
-// Map namespaces to their translation objects
-const translationMap = {
-    auth: authTranslations,
-    common: commonTranslations,
-    errors: errorsTranslations,
-    home: homeTranslations
-} as const;
-
-// Ensure i18next is initialized for tests
-if (!i18n.isInitialized) {
-    void i18n.use(initReactI18next).init({
-        lng: DEFAULT_LANGUAGE,
-        fallbackLng: DEFAULT_LANGUAGE,
-        ns: ALL_NAMESPACES,
-        defaultNS: DEFAULT_NAMESPACE,
-        resources: {
-            [DEFAULT_LANGUAGE]: Object.fromEntries(
-                ALL_NAMESPACES.map((ns) => [ns, translationMap[ns]])
-            )
-        },
-        interpolation: {
-            escapeValue: false
-        },
-        react: {
-            useSuspense: false
+// The real English files, so a test reads the same copy a user does.
+const i18n = createInstance();
+void i18n.use(initReactI18next).init({
+    lng: DEFAULT_LANGUAGE,
+    ns: NAMESPACES,
+    defaultNS: DEFAULT_NAMESPACE,
+    resources: {
+        [DEFAULT_LANGUAGE]: {
+            auth: authEn,
+            common: commonEn,
+            errors: errorsEn,
+            home: homeEn,
+            profile: profileEn
         }
-    });
-}
-
-interface ProvidersProps {
-    children: ReactNode;
-}
+    },
+    interpolation: { escapeValue: false },
+    react: { useSuspense: false }
+});
 
 export const renderWithProviders = (ui: ReactElement, options?: Omit<RenderOptions, 'wrapper'>) => {
-    // Create QueryClient with test-specific options (no retries for faster tests)
-    const queryClient = createQueryClient({
-        retry: 0,
-        refetchOnWindowFocus: false
-    });
+    const queryClient = createQueryClient({ retry: 0 });
 
-    const Wrapper = ({ children }: ProvidersProps) => (
+    const Wrapper = ({ children }: { children: ReactNode }) => (
         <I18nextProvider i18n={i18n}>
             <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
         </I18nextProvider>

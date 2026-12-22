@@ -5,5 +5,5 @@
         "tsBuildInfoFile": "./.tsbuild/e2e.tsbuildinfo",
         "types": ["node"]
     },
-    "include": ["e2e/**/*.ts", "playwright.config.ts", "playwright.dev.config.ts"]
+    "include": ["e2e/**/*.ts", "playwright.config.ts"]
 }

@@ -12,8 +12,7 @@
  *
  * A new top-level folder that holds class names needs its own `@source` line, or its utilities
  * silently do not ship. So does `index.html` the day it carries a utility class: today it carries
- * none, only plain class names (`i18n-boot` is styled below). `src/pages/DevPlayground` is
- * dev-only but stays scanned, because the dev server needs its utilities.
+ * none, only plain class names (`i18n-boot` is styled below).
  * `scripts/tailwind-sources.test.mjs` pins these lines.
  */
 @source '.';
@@ -153,7 +152,7 @@
 
 /*
  * FOUC prevention: hide content until i18next finishes loading translations.
- * Class is set in index.html and removed by src/lib/i18n/index.ts after init.
+ * Class is set in index.html and removed by src/shared/i18n/index.ts after init.
  * Prevents flash of untranslated keys on first paint.
  *
  * Descendants may set visibility: visible — used for #i18n-boot (spinner) only.

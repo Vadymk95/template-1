@@ -1,0 +1,16 @@
+{
+    "title": "Your profile",
+    "loadError": "Could not load your profile",
+    "displayName": "Display name",
+    "email": "Email address",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Profile saved",
+    "status": {
+        "label": "Account status",
+        "active": "Active",
+        "suspended": "Suspended",
+        "closed": "Closed",
+        "unknown": "Unknown"
+    }
+}

@@ -16,15 +16,7 @@ const viteConfig =
 // project, so a `.ts` test there would fail ESLint's project service.
 const DOM_SETUP = 'src/test/setup.ts';
 const DOM_TESTS = ['src/**/*.{test,spec}.{ts,tsx}'];
-const NODE_TESTS = [
-    'vite-plugins/**/*.{test,spec}.{ts,tsx}',
-    'scripts/**/*.{test,spec}.mjs',
-    // Pure helpers shared by the Playwright specs. `.test.ts` here runs in Vitest and
-    // `.spec.ts` runs in Playwright — the two runners must not collect each other's files,
-    // which is why both configs carry the matching ignore. The two that need a DOM say so
-    // with `// @vitest-environment jsdom` on the first line.
-    'e2e/support/**/*.test.ts'
-];
+const NODE_TESTS = ['vite-plugins/**/*.{test,spec}.{ts,tsx}', 'scripts/**/*.{test,spec}.mjs'];
 
 export default mergeConfig(
     viteConfig,
@@ -47,12 +39,10 @@ export default mergeConfig(
                 include: ['src/**'],
                 exclude: [
                     'src/test/**',
-                    'src/env.ts',
-                    // Entry: i18n boot + providers — integration-tested manually; keeps thresholds honest vs untestable orchestration.
+                    'src/shared/lib/env.ts',
+                    // Entry: i18n boot and providers, covered by the browser tests.
                     'src/main.tsx',
-                    'src/components/ui/**',
-                    // Lazy-only barrels — real pages are covered via `*.tsx` modules and route tests.
-                    'src/pages/**/index.ts',
+                    'src/shared/ui/**',
                     '**/*.d.ts',
                     '**/*.config.{ts,js}'
                 ],

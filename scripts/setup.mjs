@@ -12,7 +12,6 @@ const ICON = 'favicon.svg';
 
 const escapeHtml = (text) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const fail = (message) => {
     console.error(`setup: ${message}`);
     process.exit(1);
@@ -45,12 +44,6 @@ const spots = [
         'public/locales/en/common.json',
         `"appName": "${OLD_TITLE}"`,
         `"appName": ${JSON.stringify(title)}`,
-        1
-    ],
-    [
-        'e2e/smoke.spec.ts',
-        `toHaveTitle(/${OLD_TITLE}/)`,
-        `toHaveTitle(/${escapeRegExp(title)}/)`,
         1
     ],
     ['README.md', `# ${OLD_TITLE}\n`, `# ${title}\n`, 1],
