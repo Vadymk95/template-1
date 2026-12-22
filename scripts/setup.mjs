@@ -1,7 +1,7 @@
 // One-off fork setup: npm run setup -- --name my-app --title "My App"
-// Renames the package and the product title, swaps the template's icon for a neutral one, cuts the
-// template's opening from README.md, installs the git hooks (`.npmrc` turns install scripts off), then
-// deletes itself. Refuses a dirty tree.
+// Renames the package (version back to 0.1.0) and the product title, swaps the template's icon for a
+// neutral one, cuts the template's opening from README.md, installs the git hooks (`.npmrc` turns install
+// scripts off), then deletes itself. Refuses a dirty tree.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -10,6 +10,8 @@ import { parseArgs } from 'node:util';
 const OLD_TITLE = 'React Enterprise Foundation';
 const OLD_ICON = 'vite.svg';
 const ICON = 'favicon.svg';
+// A new project is its own product: it starts at this version, not at the template's.
+const NEW_VERSION = '0.1.0';
 // README.md holds the template's own opening between these two marks; setup cuts it, marks included.
 const [OPENING_START, OPENING_END] = ['<!-- template:start -->', '<!-- template:end -->'];
 
@@ -35,11 +37,22 @@ if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() 
 // Read everything and check every spot first, so a template that drifted is refused before anything is written.
 const files = new Map();
 const read = (file) => files.get(file) ?? files.set(file, readFileSync(file, 'utf8')).get(file);
-const oldName = JSON.parse(read('package.json')).name;
+const { name: oldName, version: oldVersion } = JSON.parse(read('package.json'));
 const nameKey = (value) => `"name": ${JSON.stringify(value)}`;
+const versionKey = (value) => `"version": ${JSON.stringify(value)}`;
+// In the lock the version follows the name (at the root and in packages[""]), so a dependency at the
+// same version is not touched.
+const lockVersion = (indent, version) => `${nameKey(oldName)},\n${indent}${versionKey(version)}`;
 // [file, text now, text after, how many times it must appear]
 const spots = [
     ['package.json', nameKey(oldName), nameKey(name), 1],
+    ['package.json', versionKey(oldVersion), versionKey(NEW_VERSION), 1],
+    ...[' '.repeat(4), ' '.repeat(12)].map((indent) => [
+        'package-lock.json',
+        lockVersion(indent, oldVersion),
+        lockVersion(indent, NEW_VERSION),
+        1
+    ]),
     ['package-lock.json', nameKey(oldName), nameKey(name), 2],
     ['index.html', `<title>${OLD_TITLE}</title>`, `<title>${escapeHtml(title)}</title>`, 1],
     ['index.html', `href="/${OLD_ICON}"`, `href="/${ICON}"`, 1],
