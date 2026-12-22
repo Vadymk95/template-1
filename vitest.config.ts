@@ -29,6 +29,8 @@ export default mergeConfig(
             // Resetting before each test returns a mock to the implementation it was created with, so
             // the order of the tests in a file cannot decide a verdict.
             mockReset: true,
+            // Half the cores: a run that takes them all starves the rest of the machine.
+            maxWorkers: '50%',
             coverage: {
                 provider: 'v8',
                 // text-summary: the four totals in the terminal, json-summary and lcov: machine-readable files for tools, html: local drill-down

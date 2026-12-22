@@ -6,15 +6,15 @@ What ships, how to adapt it, and what to check before production. To report a vu
 
 `vite-plugins/security-headers.ts` is the single source of the response headers. `vite build` writes them to `dist/_headers` (read by Netlify and Cloudflare Pages), `vite preview` sends them so the browser tests run under the policy, and `security-headers.test.ts` pins the set. `vite dev` sends none: hot reload needs an inline script and a websocket.
 
-| Header                         | Value                                      |
-| ------------------------------ | ------------------------------------------ |
-| **Content-Security-Policy**    | Deny by default, see below                 |
-| **Strict-Transport-Security**  | `max-age=31536000; includeSubDomains`      |
-| **X-Content-Type-Options**     | `nosniff`                                  |
-| **Referrer-Policy**            | `strict-origin-when-cross-origin`          |
-| **Permissions-Policy**         | `camera=(), microphone=(), geolocation=()` |
-| **X-Frame-Options**            | `DENY`                                     |
-| **Cross-Origin-Opener-Policy** | `same-origin`                              |
+| Header                         | Value                                                          |
+| ------------------------------ | -------------------------------------------------------------- |
+| **Content-Security-Policy**    | Deny by default, see below                                     |
+| **Strict-Transport-Security**  | `max-age=31536000; includeSubDomains`                          |
+| **X-Content-Type-Options**     | `nosniff`                                                      |
+| **Referrer-Policy**            | `strict-origin-when-cross-origin`                              |
+| **Permissions-Policy**         | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` |
+| **X-Frame-Options**            | `DENY`                                                         |
+| **Cross-Origin-Opener-Policy** | `same-origin`                                                  |
 
 Do not set `X-XSS-Protection`: it is deprecated. The CSP starts at `default-src 'none'` and allows the app's own origin for scripts, styles, fonts and requests, `data:` images, and the API origin in `connect-src`. It has no `'unsafe-inline'` and no `'unsafe-eval'`, and is sent as a header, because `frame-ancestors` is ignored in a `<meta>` tag. Why zod runs jitless: `.cursor/brain/DECISIONS.md`.
 

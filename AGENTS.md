@@ -37,6 +37,7 @@ Write the failing test before the code for a rule that moves money, dates, acces
 - Edge cases: the one or two this change can break, out of error, empty, boundary, async transition, entity switch (A to B) and network failure; never the whole list.
 - A page gets a path test (typed, saved, the same figure after a reload), not a test per component, hook or state.
 - A flake is fixed by waiting for the state it means (`findBy*`, `waitFor`), never by a sleep, a retry, a raised timeout or a quarantine.
+- Mocks reset before every test (`mockReset` in `vitest.config.ts`): set a return value inside the test or a `beforeEach`, never once at module level.
 
 ## When a new file is made
 
@@ -55,7 +56,7 @@ Pure computation that decides money, dates, access or a status is a utility with
 - A request with a schema and an unknown status: `src/shared/api/profile.ts`, on `request(path, schema, init)` in `src/shared/api/client.ts`. Types come from the schema with `z.infer`, never written twice. A status the app does not know becomes `unknown` instead of failing the whole answer. With a finished server contract the types come from its OpenAPI file.
 - A guarded route: `src/app/router.tsx`.
 - Sign-out also clears the query cache, or the next user sees the previous profile.
-- `VITE_API_URL`: development falls back to `http://localhost:3001/api`, a production build to `/api`. The CSP in `vite.config.ts` follows the same rule.
+- `VITE_API_URL`: development falls back to `http://localhost:3001/api`, a production build to `/api`. The CSP in `vite-plugins/security-headers.ts` follows the same rule.
 
 ## Recorded failures of this stack
 

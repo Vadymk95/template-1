@@ -63,7 +63,7 @@ export const buildSecurityHeaders = (
     'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     // Legacy twin of `frame-ancestors 'none'` for browsers that predate CSP level 2.
     'X-Frame-Options': 'DENY',
     // `same-origin` breaks `window.open` popups that must talk back to the opener (some OAuth flows);

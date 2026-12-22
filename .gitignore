@@ -49,7 +49,7 @@ coverage
 # same reason. The directory itself has to be re-included first: the global
 # ignore lists `.claude/`, and git will not descend into an ignored directory to
 # see a negation inside it. `.claude/settings.json` is tracked too: it carries the agent limits every
-# clone shares (AGENTS.md § Lanes). Machine-local settings stay untracked in settings.local.json.
+# clone shares. Machine-local settings stay untracked in settings.local.json.
 !.claude/
 !.claude/commands/
 !.claude/commands/**
