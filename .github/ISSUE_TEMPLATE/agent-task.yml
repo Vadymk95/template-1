@@ -6,9 +6,9 @@ body:
     - type: markdown
       attributes:
           value: |
-              Fill every field, then assign the issue to **Copilot**. The agent reads `AGENTS.md` and `.github/copilot-instructions.md`, works on its own branch and opens a draft pull request; CI runs the gate on that pull request once a human approves the workflow run. It cannot merge.
+              Fill every field, then assign the issue to **Copilot**. The agent reads `AGENTS.md`, works on its own branch and opens a draft pull request; CI runs `verify` on that pull request once a human approves the workflow run. It cannot merge.
 
-              The brief decides the outcome: an underspecified issue produces a plausible wrong diff. The lane's contract (task class, what the agent may run) is `AGENTS.md` › Lanes.
+              The brief decides the outcome: an underspecified issue produces a plausible wrong diff.
     - type: input
       id: ticket
       attributes:
@@ -27,8 +27,8 @@ body:
           label: Files and areas in scope
           description: Paths the change is expected to touch. The agent should stop and ask before going outside them.
           placeholder: |
-              src/features/...
-              src/lib/...
+              src/pages/...
+              src/shared/...
       validations:
           required: true
     - type: textarea
@@ -37,8 +37,7 @@ body:
           label: Must not touch
           description: Anything the diff must leave alone. The pre-filled list is this repository's mandatory-human-review set; keep it and add yours.
           value: |
-              - The gate and its numbers: coverage thresholds in `vitest.config.ts`, `.size-limit.json` budgets - a green that comes from moving a number is not green.
-              - Template scaffolding listed in `.cursor/brain/TEMPLATE_SEEDS.md` and every `// Template scaffolding` site.
+              - The gate and its numbers: coverage thresholds in `vitest.config.ts`, the size-limit budget - a green that comes from moving a number is not green.
               - `engines.node`, `.npmrc` hardening flags, `.husky/`.
               - `package.json` dependencies: new packages need approval first.
       validations:
@@ -54,7 +53,7 @@ body:
       id: tests
       attributes:
           label: Tests required
-          description: A regression test must fail without the change; the pre-commit TDD sibling gate requires a `*.test.*` next to every new `src` logic file (a `.ts` file; a `.tsx` component is exempt). A happy-path snapshot does not count.
+          description: A regression test must fail without the change. A happy-path snapshot does not count.
       validations:
           required: true
     - type: dropdown

@@ -13,9 +13,3 @@ package-lock.json
 *.tsbuildinfo
 *.log
 logs
-
-# A release tool wrote this file until 2026-12-17, in its own markdown dialect (`*` bullets, no blank
-# line after the heading), and is gone. Prettier prefers `-`, so format:check rejected it on the first
-# push after the 2026-09-13 release - a red gate on a file nobody edited. The file stays as history in
-# that dialect, so the checker stays off it.
-CHANGELOG.md

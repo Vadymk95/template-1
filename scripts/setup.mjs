@@ -47,8 +47,7 @@ const spots = [
         1
     ],
     ['README.md', `# ${OLD_TITLE}\n`, `# ${title}\n`, 1],
-    ['AGENTS.md', `# ${oldName} `, `# ${name} `, 1],
-    ['.cursor/brain/PROJECT_CONTEXT.md', `# ${oldName} `, `# ${name} `, 1]
+    ['AGENTS.md', `# ${oldName} `, `# ${name} `, 1]
 ];
 for (const [file, from, , count] of spots) {
     const found = read(file).split(from).length - 1;
