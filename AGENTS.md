@@ -35,17 +35,16 @@ Hooks: `pre-commit` runs lint-staged (autofix of staged files), `commit-msg` run
 
 ```
 src/main.tsx  src/index.css  src/vite-env.d.ts
-src/app/          App.tsx (shell, one Suspense around the outlet)  Header.tsx  Footer.tsx
-                  router.tsx (every route, lazy pages, the sign-in guard)
-src/pages/        HomePage.tsx  LoginPage.tsx  ProfilePage.tsx  NotFoundPage.tsx
-src/shared/       paths.ts  session.ts
-src/shared/api/   client.ts  auth.ts  profile.ts
-src/shared/i18n/  index.ts  constants.ts  resources.ts
-src/shared/lib/   env, logger, queryClient, utils (cn), useRouteFocus, useTheme, vitals, zod
+src/app/          the shell (one Suspense around the outlet), header and footer; router.tsx holds every route, the lazy pages and the sign-in guard
+src/pages/        one file per page; a page with a second product file gets a folder
+src/shared/       what pages and the shell both use: route paths, the session
+src/shared/api/   the request client, one file per resource
+src/shared/i18n/  i18next setup, languages and namespaces
+src/shared/lib/   helpers and hooks: env, logger, query client, zod, theme, route focus, web vitals
 src/shared/ui/    button, input and the shared components, one flat file each
-src/test/         setup.ts  server.ts  handlers.ts  test-utils.tsx
-e2e/              smoke.spec.ts  profile.spec.ts  support/
-public/locales/   {lng}/{ns}.json, loaded on demand
+src/test/         test setup, the MSW server and handlers, render helper
+e2e/              Playwright specs; support/ holds the shared fixtures
+public/           locales/{lng}/{ns}.json loaded on demand, the dev-only MSW worker
 vite-plugins/     security-headers.ts, the one source of the response headers
 ```
 
@@ -78,7 +77,7 @@ Pure computation that decides money, dates, access or a status is a utility with
 
 ## When documents change
 
-- This file changes when the tree or a command changes, and when a failure repeats (see Recorded failures).
+- This file changes when a folder or a command changes, and when a failure repeats (see Recorded failures).
 - `.cursor/brain/DECISIONS.md` gets an entry only when the next reader would otherwise undo the choice: at most 30 lines, with a link to the evidence. A superseded entry is deleted, not archived.
 - The usual case is no document change.
 - Add a rule here when an agent or a person makes the same mistake twice: one line tied to the failure. Keep this file at 200 lines or fewer.
