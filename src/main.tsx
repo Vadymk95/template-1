@@ -2,14 +2,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useEffect, useState, type ReactElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
-import { RouterProvider } from 'react-router-dom';
+import { RouterProvider } from 'react-router/dom';
 
 import { router } from '@/app/router';
 import i18n, { i18nInitPromise } from '@/shared/i18n';
 import { env } from '@/shared/lib/env';
 import { logger } from '@/shared/lib/logger';
 import { queryClient } from '@/shared/lib/queryClient';
-import { reportWebVitals } from '@/shared/lib/vitals';
 import { I18nInitErrorFallback } from '@/shared/ui/I18nInitErrorFallback';
 import './index.css';
 
@@ -17,6 +16,19 @@ const rootElement = document.getElementById('root');
 if (!rootElement) {
     throw new Error('Root element not found');
 }
+
+// After a deploy an open tab can ask for a chunk hash that no longer exists; one reload picks up the new
+// ones. The time stamp stops a reload loop when the chunk is missing from the new build too: the error
+// then reaches the route's error screen.
+const RELOAD_STAMP_KEY = 'preload-reloaded-at';
+const RELOAD_WINDOW_MS = 10_000;
+window.addEventListener('vite:preloadError', (event) => {
+    const reloadedAt = Number(sessionStorage.getItem(RELOAD_STAMP_KEY));
+    if (Date.now() - reloadedAt < RELOAD_WINDOW_MS) return;
+    event.preventDefault();
+    sessionStorage.setItem(RELOAD_STAMP_KEY, String(Date.now()));
+    window.location.reload();
+});
 
 const errorText = (error: unknown): string =>
     error instanceof Error ? error.message : String(error);
@@ -99,8 +111,6 @@ const startApp = async (): Promise<void> => {
             <RootProviders />
         </StrictMode>
     );
-
-    reportWebVitals();
 };
 
 void startApp();

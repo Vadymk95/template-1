@@ -13,6 +13,7 @@ import {
     type Profile,
     type ProfileFormValues
 } from '@/shared/api/profile';
+import { usePageTitle } from '@/shared/lib/usePageTitle';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 
@@ -113,6 +114,7 @@ const ProfileForm: FunctionComponent<{ profile: Profile }> = ({ profile }) => {
 
 const ProfilePage: FunctionComponent = () => {
     const { t } = useTranslation(['profile', 'common']);
+    usePageTitle(t('profile:title'));
     const { data, isLoading, isError } = useQuery(profileOptions());
 
     return (

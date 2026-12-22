@@ -2,11 +2,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import type { FunctionComponent } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
-import { Navigate } from 'react-router-dom';
+import { Navigate } from 'react-router';
 
 import { login } from '@/shared/api/auth';
 import { ApiError } from '@/shared/api/client';
 import { logger } from '@/shared/lib/logger';
+import { usePageTitle } from '@/shared/lib/usePageTitle';
 import { z } from '@/shared/lib/zod';
 import { RoutesPath } from '@/shared/paths';
 import { isSignedIn, useSession } from '@/shared/session';
@@ -29,6 +30,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 const LoginPage: FunctionComponent = () => {
     const { t } = useTranslation(['auth', 'errors']);
+    usePageTitle(t('auth:login.title'));
     const signedIn = useSession(isSignedIn);
     const signIn = useSession((state) => state.signIn);
     const {

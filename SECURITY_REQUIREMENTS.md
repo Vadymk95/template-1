@@ -16,7 +16,7 @@ What ships, how to adapt it, and what to check before production. To report a vu
 | **X-Frame-Options**            | `DENY`                                     |
 | **Cross-Origin-Opener-Policy** | `same-origin`                              |
 
-Do not set `X-XSS-Protection`: it is deprecated. The CSP starts at `default-src 'none'` and allows the app's own origin for scripts, styles, fonts and requests, `data:` images, and the API origin in `connect-src`. It has no `'unsafe-inline'` and no `'unsafe-eval'`, and is sent as a header, because `frame-ancestors` is ignored in a `<meta>` tag. Why zod runs jitless: `AGENTS.md`.
+Do not set `X-XSS-Protection`: it is deprecated. The CSP starts at `default-src 'none'` and allows the app's own origin for scripts, styles, fonts and requests, `data:` images, and the API origin in `connect-src`. It has no `'unsafe-inline'` and no `'unsafe-eval'`, and is sent as a header, because `frame-ancestors` is ignored in a `<meta>` tag. Why zod runs jitless: `.cursor/brain/DECISIONS.md`.
 
 ## Adapt it
 

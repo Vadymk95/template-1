@@ -37,7 +37,7 @@ body:
           label: Must not touch
           description: Anything the diff must leave alone. The pre-filled list is this repository's mandatory-human-review set; keep it and add yours.
           value: |
-              - The gate and its numbers: coverage thresholds in `vitest.config.ts`, the size-limit budget - a green that comes from moving a number is not green.
+              - The gate and its numbers: the size-limit budget - a green that comes from moving a number is not green.
               - `engines.node`, `.npmrc` hardening flags, `.husky/`.
               - `package.json` dependencies: new packages need approval first.
       validations:

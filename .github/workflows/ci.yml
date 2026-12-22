@@ -3,7 +3,7 @@ name: CI
 # Pull requests into the default branch only: there is no `push` trigger, so a merge starts no run of its
 # own. Two jobs, both required by .github/ruleset.json, neither with an `if`: a skipped job reports
 # success, so a condition on a required check is a hole.
-#   verify:  the same `npm run verify` the pre-push hook runs, plus a full audit.
+#   verify:  the same `npm run verify` the pre-push hook runs, then `npm run audit` (the network step).
 #   secrets: gitleaks over the whole history.
 
 on:
@@ -31,17 +31,11 @@ jobs:
               with:
                   persist-credentials: false
 
-            - name: Use Node.js 24.x
+            - name: Setup Node
               uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
-                  node-version: 24.x
-                  cache: 'npm'
-
-            # `24.x` can resolve to a release whose bundled npm is older than 11.14, and that npm drops
-            # cross-platform optional binaries (npm/cli#4828, #9249), so `npm ci` fails on a lock file made
-            # on macOS. `^11.14.0` keeps npm@latest from jumping a major.
-            - name: Upgrade npm to ^11.14
-              run: npm install -g npm@^11.14.0
+                  node-version-file: .nvmrc
+                  cache: npm
 
             - name: Install dependencies
               run: npm ci --ignore-scripts
@@ -53,9 +47,9 @@ jobs:
             - name: Verify
               run: npm run verify
 
-            # `npm run verify` audits production dependencies only; the full tree is audited here.
-            - name: Audit all dependencies
-              run: npm audit
+            # Not part of `verify`: a push must not wait for the network or fail on someone else's advisory.
+            - name: Audit
+              run: npm run audit
 
             - name: Upload Playwright report on failure
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -15,6 +15,10 @@ for (const path of ROUTES) {
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         await expectNoSevereA11yViolations(page);
 
+        // WCAG 2.4.2: the tab title names the page, so two pages never share one.
+        const heading = await page.getByRole('heading', { level: 1 }).innerText();
+        await expect.poll(() => page.title()).toContain(heading);
+
         // A stylesheet pulled into a JS chunk is fetched through `<script src>` and refused under nosniff.
         const scripts = await page.evaluate(() => Array.from(document.scripts, (s) => s.src));
         expect(
@@ -49,4 +53,21 @@ test('production preview sends the default security headers', async ({ page }) =
     for (const name of Object.keys(buildSecurityHeaders())) {
         expect(sent[name.toLowerCase()], name).toBeTruthy();
     }
+});
+
+test('a lazy page whose chunk is gone loads after one reload', async ({ page }) => {
+    // The old tab of a deploy asks for a chunk hash the host no longer has: the first request fails.
+    let failed = false;
+    await page.route('**/assets/LoginPage-*.js', (route) => {
+        if (failed) return route.continue();
+        failed = true;
+        return route.abort();
+    });
+
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Sign in' }).click();
+
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    expect(failed).toBe(true);
 });

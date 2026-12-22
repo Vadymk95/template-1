@@ -1,4 +1,4 @@
-# react-enterprise-foundation — agent guide
+# react-enterprise-foundation - agent guide
 
 A React 19 + Vite 8 + TypeScript 6 single-page app: routing, TanStack Query, i18next, Tailwind v4, Vitest and Playwright. Exact versions live in `package.json`.
 
@@ -6,51 +6,18 @@ This file is the only rule file. `CLAUDE.md` points here. Code is ground truth: 
 
 ## Commands
 
-The scripts of `package.json`. `npm run verify` is the one check: the pre-push hook and CI both run it.
+`npm run verify` is the one check: the pre-push hook and CI both run it (the scripts it chains are in `package.json`). `npm run audit` is not part of it: CI runs it as its own step.
 
-```bash
-npm run dev            # Vite dev server, port 3000
-npm run build          # production build into dist/
-npm run preview        # serve dist/ on 4173
-npm run typecheck      # tsc -b
-npm run lint           # ESLint, zero warnings
-npm run format:check   # Prettier, check only
-npm run fix            # eslint --fix, then prettier --write
-npm test               # vitest run
-npm run test:watch     # vitest in watch mode
-npm run test:coverage  # vitest run --coverage
-npm run test:e2e       # Playwright, Chromium, 2 workers, against `vite preview` of the last build
-npm run size           # size-limit budgets, needs a build first
-npm run audit          # npm audit, production dependencies, high and critical
-npm run hooks:check    # fails when git would skip the hooks
-npm run prepare        # install the git hooks, once after cloning
-npm run verify         # hooks:check, typecheck, lint, format:check, test, build, size, Chromium, test:e2e, audit
-```
+- Lint one path: `npx --no-install eslint <path>`. Run a script from another folder: `npm --prefix <dir> run <script>`.
+- `npm run test:e2e` runs Chromium against `vite preview` of the last build, so `npm run build` comes first. `npm run size` needs a build too.
+- Install scripts are off (`.npmrc`), so husky does not install itself: `npm run prepare` once after cloning, or a push runs no gate. `npm run hooks:check` fails when git would skip the hooks.
 
-Lint one path with `npx --no-install eslint <path>`. Run a script from another folder with `npm --prefix <dir> run <script>`.
+## Layout and import rules
 
-Hooks: `pre-commit` runs lint-staged (autofix of staged files), `commit-msg` runs commitlint, `pre-push` runs `verify` and then gitleaks over the pushed commits when it is installed. CI (`.github/workflows/ci.yml`) has two jobs, `verify` and `secrets`, both required by `.github/ruleset.json`.
-
-## Tree and import rules
-
-```
-src/main.tsx  src/index.css  src/vite-env.d.ts
-src/app/          the shell (one Suspense around the outlet), header and footer; router.tsx holds every route, the lazy pages and the sign-in guard
-src/pages/        one file per page; a page with a second product file gets a folder
-src/shared/       what pages and the shell both use: route paths, the session
-src/shared/api/   the request client, one file per resource
-src/shared/i18n/  i18next setup, languages and namespaces
-src/shared/lib/   helpers and hooks: env, logger, query client, zod, theme, route focus, web vitals
-src/shared/ui/    button, input and the shared components, one flat file each
-src/test/         test setup, the MSW server and handlers, render helper
-e2e/              Playwright specs; support/ holds the shared fixtures
-public/           locales/{lng}/{ns}.json loaded on demand, the dev-only MSW worker
-vite-plugins/     security-headers.ts, the one source of the response headers
-```
+`src/app` (shell, router) imports `src/pages`, which import `src/shared`; never the other way, and a page does not import another page (`@/pages/X` or `./XPage`). ESLint fails each of these.
 
 - A page or component is one file and its test sits beside it. A folder appears when a page gets a second product file. No `index.ts` that only re-exports.
 - `@/` alias only, never `../../`.
-- `shared` imports neither `pages` nor `app`. `pages` does not import `app`. A page does not import another page, neither as `@/pages/X` nor as `./XPage`. ESLint fails each of these.
 - Every user-visible string goes through `t()`. Colours come from the tokens in `src/index.css`, never a hex value. No magic strings or numbers: name them.
 - Reuse first: search for an existing function, component or constant before making one, and match the file beside it.
 - Components have explicit props and an explicit return type; callback props use property style. ESLint enforces both.
@@ -92,26 +59,19 @@ Pure computation that decides money, dates, access or a status is a utility with
 
 ## Recorded failures of this stack
 
-- **Tailwind v4 has no `tailwind.config.ts`.** The theme is in `src/index.css`, dark mode is `@custom-variant dark`. Class detection is an allowlist: `@source` lines name what is scanned, so a class in a folder nobody listed ships no CSS, silently. A new top-level folder with class names needs its own `@source` line; `scripts/tailwind-sources.test.mjs` pins them. Use `tw-animate-css`, never `tailwindcss-animate`.
-- **The CSP has no `unsafe-eval`, so zod runs jitless.** Zod 4 checks for JIT support with `new Function`, which the CSP reports as a violation while unit tests stay green. `src/shared/lib/zod.ts` calls `z.config({ jitless: true })`; every module takes `z` from there, and ESLint fails a direct `zod` import. The build drops a side-effect-free module, so `vite.config.ts` exempts that file and `scripts/zod-config-bundle.test.mjs` fails when the call is gone. Never add `'unsafe-eval'` or `'unsafe-inline'`.
+- **Tailwind v4 has no `tailwind.config.ts`.** The theme is in `src/index.css`, dark mode is `@custom-variant dark`. Class detection is an allowlist: a new top-level folder with class names needs its own `@source` line, or its classes ship no CSS (`scripts/tailwind-sources.test.mjs` pins them). Use `tw-animate-css`, never `tailwindcss-animate`.
+- **The CSP has no `unsafe-eval`, so zod runs jitless.** Take `z` from `@/shared/lib/zod`, never from `zod` (ESLint fails it). Never add `'unsafe-eval'` or `'unsafe-inline'`.
 - **i18n init race.** `main.tsx` renders nothing until i18next resolves, and shows an English-only fallback if it fails. No `t()` outside the provider, and no async provider between it and the router without updating that gate.
 - **A lazy page outside the one `Suspense` in `App.tsx`** is an uncaught boundary and a blank screen.
 - **Route focus.** After navigation `useRouteFocus` moves focus to the `main` element, which has `tabIndex={-1}`. Keep the pair.
 - **`outline-hidden`, never `outline-none`.** Only `outline-hidden` still draws an outline under `forced-colors: active`.
 - **Vite 8 builds with Rolldown.** Use `build.rolldownOptions` and `output.codeSplitting.groups`, not `rollupOptions` or `manualChunks`. Try a new plugin with `npm run build`.
 - **ESLint flat config only.** No `.eslintrc.*`. `settings.react.version` is a literal that matches the React major.minor, never `'detect'` (it throws under ESLint 10).
-- **Install scripts are off** (`.npmrc` `ignore-scripts=true`), so husky does not install itself: `npm run prepare` once after cloning, or a push runs no gate. `hooks:check` fails loudly when they are missing. `min-release-age=3` blocks a package younger than three days.
-- **Advisories close with capped override floors** in `package.json` `overrides`: `">=fixed <next-major"`. An uncapped floor ages into the next vulnerable range. When a later advisory lands on a floored package, raise that floor in place. Read the advisory's fixed range yourself: `npm audit` proposed a major downgrade of `eslint-plugin-react` for one a transitive override closed.
+- **Advisories**: refresh the lock inside the declared range first (`npm update <package>`). An override only when no fixed version fits the range of the package that asks for it, and then keyed to that package (`"parent": { "child": ">=fixed <next-major" }`), never a floor for the whole tree.
 
 ## Held packages
 
-Each `ignore` in `.github/dependabot.yml` is a hold. Lift it, and delete the ignore, in the same commit that its reason goes away; a stale hold withholds security patches.
-
-- `msw` stays 2.x: the `@vitest/mocker` browser entry imports `msw/core/http`, which msw 3 removed. Add no override.
-- `typescript` stays `~6.0.x`: `typescript-eslint` peers `<6.1`, and a newer one fails `npm install` with ERESOLVE.
-- `eslint` and `@eslint/js` stay 10.x: `eslint-plugin-react` and `eslint-plugin-jsx-a11y` peer older ESLint. Keep their `$eslint` overrides, never `--legacy-peer-deps`.
-- `@types/node` stays 24.x, matching `engines.node`.
-- `vitest` with `@vitest/*`, and `size-limit` with `@size-limit/*`, peer each other exactly: update each pair together.
+`msw` 2.x, `typescript` `~6.0`, `eslint` and `@eslint/js` 10.x, `@types/node` 24.x, and the pairs `vitest` with `@vitest/*` and `size-limit` with `@size-limit/*`. Each is an `ignore` in `.github/dependabot.yml`: lift it, and delete the ignore, in the same commit that its reason goes away. Keep the `$eslint` overrides, never `--legacy-peer-deps`. The reasons are in `.cursor/brain/DECISIONS.md`.
 
 ## Bans for agents
 
@@ -120,8 +80,8 @@ Each `ignore` in `.github/dependabot.yml` is a hold. Lift it, and delete the ign
 - Edit the file that holds the agent-side limits (`.claude/settings.json`), or edit a gate file without asking first. Gate files: the `package.json` scripts and `overrides`, `.husky/`, `.github/workflows/`, `.github/ruleset.json`, `.npmrc`, and the ESLint, Vitest, Playwright, TypeScript, size-limit and commitlint configs.
 - Never run the `--min-release-age=0` install; the operator does.
 - Never downgrade a rule or sprinkle `eslint-disable`: fix the cause. A directive that must stay names its rule and carries its reason (`-- why`). A rule wrong for a class of files gets a documented file-scoped override in `eslint.config.js`.
-- Weakening the verify gate, a lint severity or a coverage threshold to get green, or a Node engine bump (`engines.node`): ask before touching.
-- A deny rule is no security boundary (`sh -c`, a full binary path, `grep -r` walk past it); the required check on the default branch is. Here the owner role can bypass the ruleset with a direct push: don't.
+- Weakening the verify gate or a lint severity to get green, or a Node engine bump (`engines.node`): ask before touching.
+- A deny rule is no security boundary (`sh -c`, a full binary path, `git -C <dir> push --force`, `grep -r` walk past it); the required check on the default branch is. Here the owner role can bypass the ruleset with a direct push: don't.
 
 ## Changes reach the default branch through a pull request
 

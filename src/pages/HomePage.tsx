@@ -3,6 +3,7 @@ import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { request } from '@/shared/api/client';
+import { usePageTitle } from '@/shared/lib/usePageTitle';
 import { z } from '@/shared/lib/zod';
 
 const GreetingSchema = z.object({ greeting: z.string() });
@@ -10,6 +11,7 @@ const GreetingSchema = z.object({ greeting: z.string() });
 // The sample page: a heading and one request with its loading and error states. Replace it whole.
 const HomePage: FunctionComponent = () => {
     const { t } = useTranslation(['home', 'common']);
+    usePageTitle(t('home:title'));
     const { data, isLoading, isError } = useQuery({
         queryKey: ['greeting'],
         queryFn: ({ signal }) => request('/greeting', GreetingSchema, { signal })
