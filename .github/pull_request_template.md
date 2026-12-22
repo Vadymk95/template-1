@@ -12,7 +12,7 @@
      Include the failure you reproduced first, if this is a fix. -->
 
 - [ ] `npm run verify` ran (the pre-push hook runs it) — exit code read without a pipe
-- [ ] New behaviour is covered by a test that FAILS when the change is reverted
+- [ ] Rule or path: which test. New script or check: which two failures.
 - [ ] Visual check at 390 / 768 / 1440 in both themes, if any UI changed
 
 ## Deliberately not touched
