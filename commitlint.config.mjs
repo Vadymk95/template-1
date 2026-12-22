@@ -14,9 +14,6 @@ const config = {
                 'perf',
                 'test',
                 'revert',
-                // `.github/dependabot.yml` emits `ci(deps)` for action bumps, and bot
-                // commits bypass this hook — so without these two the config produced
-                // messages its own linter rejected. Matches the sibling templates.
                 'build',
                 'ci'
             ]
@@ -24,8 +21,5 @@ const config = {
         'header-max-length': [2, 'always', 96]
     }
 };
-
-// Example commit message
-// feat(blog): add comment section
 
 export default config;

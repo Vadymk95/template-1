@@ -1,10 +1,9 @@
 import { Suspense, useRef, type FunctionComponent } from 'react';
-import { Outlet, ScrollRestoration } from 'react-router-dom';
+import { Outlet, ScrollRestoration } from 'react-router';
 
 import { Footer } from '@/app/Footer';
 import { Header } from '@/app/Header';
 import { useRouteFocus } from '@/shared/lib/useRouteFocus';
-import { ErrorBoundary } from '@/shared/ui/ErrorBoundary';
 import { SkipLink } from '@/shared/ui/SkipLink';
 
 // Fallback for lazy pages: no full-page height, so the first navigation cannot flash a scrollbar.
@@ -16,13 +15,14 @@ const RouteSkeleton: FunctionComponent = () => (
     </div>
 );
 
-// The shell every route renders in. The single Suspense catches every lazy page.
+// The shell every route renders in. The single Suspense catches every lazy page; a page error is caught
+// by the pathless route in `router.tsx`, so the header and footer stay.
 export const App: FunctionComponent = () => {
     const mainRef = useRef<HTMLElement>(null);
     useRouteFocus(mainRef);
 
     return (
-        <ErrorBoundary>
+        <>
             <SkipLink />
             <ScrollRestoration getKey={(location) => location.pathname} />
             <div className="flex min-h-screen flex-col">
@@ -39,6 +39,6 @@ export const App: FunctionComponent = () => {
                 </main>
                 <Footer />
             </div>
-        </ErrorBoundary>
+        </>
     );
 };

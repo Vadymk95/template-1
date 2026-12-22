@@ -1,5 +1,5 @@
 import { lazy, type ReactElement } from 'react';
-import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router';
 
 import { App } from '@/app/App';
 import { RoutesPath } from '@/shared/paths';
@@ -22,13 +22,19 @@ export const routes: RouteObject[] = [
         element: <App />,
         errorElement: <RouteErrorBoundary />,
         children: [
-            { index: true, element: <HomePage /> },
-            { path: RoutesPath.Login, element: <LoginPage /> },
             {
-                element: <RequireSignIn />,
-                children: [{ path: RoutesPath.Profile, element: <ProfilePage /> }]
-            },
-            { path: RoutesPath.NotFound, element: <NotFoundPage /> }
+                // An error in a page renders here, inside the shell: the header and footer stay.
+                errorElement: <RouteErrorBoundary />,
+                children: [
+                    { index: true, element: <HomePage /> },
+                    { path: RoutesPath.Login, element: <LoginPage /> },
+                    {
+                        element: <RequireSignIn />,
+                        children: [{ path: RoutesPath.Profile, element: <ProfilePage /> }]
+                    },
+                    { path: RoutesPath.NotFound, element: <NotFoundPage /> }
+                ]
+            }
         ]
     }
 ];

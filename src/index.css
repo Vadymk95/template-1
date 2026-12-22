@@ -1,6 +1,6 @@
-/* Web fonts are listed in `app.config.ts` (`webFontUrls`) and self-hosted at build time by
-   vite-plugin-webfont-dl. Don't add `@import url('https://fonts.googleapis.com/...')` here: it
-   would send a runtime request to Google despite the plugin's "zero external requests" promise. */
+/* Inter, self-hosted by the Fontsource package (variable, every weight). Never `@import url(...)` a font
+   host here: it sends a runtime request to it, and the CSP allows none. */
+@import '@fontsource-variable/inter';
 @import 'tailwindcss' source(none);
 @import 'tw-animate-css';
 
@@ -22,7 +22,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-    --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
 
     --color-background: hsl(var(--background));
     --color-foreground: hsl(var(--foreground));

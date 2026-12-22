@@ -17,7 +17,7 @@ Only decisions that are true today, and only where the next reader would otherwi
 
 ## No `unsafe-eval`, so zod runs jitless
 
-The CSP is deny-by-default and has neither `unsafe-eval` nor `unsafe-inline`. Zod 4 checks for JIT support with `new Function`; under that policy the call is a violation, so zod runs with `jitless: true`. The cost is zod parsing without its compiled fast path, which these schemas are too small to feel. The way back, allowing `unsafe-eval`, widens the policy for every script on the page, so it was rejected. The failure and the files that hold the rule: `AGENTS.md` § Recorded failures.
+The CSP is deny-by-default and has neither `unsafe-eval` nor `unsafe-inline`. Zod 4 checks for JIT support with `new Function`; under that policy the call is a violation, so zod runs with `jitless: true`. The cost is zod parsing without its compiled fast path, which these schemas are too small to feel. The way back, allowing `unsafe-eval`, widens the policy for every script on the page, so it was rejected. `src/shared/lib/zod.ts` calls `z.config({ jitless: true })` and every module takes `z` from it. The build drops a side-effect-free module, so `vite.config.ts` exempts that file and `scripts/zod-config-bundle.test.mjs` fails when the call is gone.
 
 ## Tailwind scans an allowlist
 
@@ -44,7 +44,11 @@ Each hold is an `ignore` in `.github/dependabot.yml`. Lift it, and delete the ig
 
 ## CI: two jobs, no condition
 
-`verify` runs the same `npm run verify` the pre-push hook runs, plus a full `npm audit`; `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
+`verify` runs the same `npm run verify` the pre-push hook runs, then `npm run audit` (a full `npm audit`), which is not in `verify`: a push must not wait for the network or fail on somebody else's advisory. `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
+
+## Bundle config: what stays and what went
+
+`treeshake.moduleSideEffects: false` stays: without it zod lands in the first load (132 KB to 153 KB brotli). The five manual vendor groups went: the first load was 131.9 KB with five, 128.8 KB with the React group only and 125.9 KB with none, and the build wrote 14, 12 and 9 files. The price is that a vendor library is no longer a chunk of its own, so an app change makes the browser fetch it again. `vite-plugin-compression` went: hosts compress by themselves and Netlify ignores `.br` files.
 
 ## Complexity
 

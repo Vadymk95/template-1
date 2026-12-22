@@ -1,6 +1,6 @@
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router';
 
 import { RoutesPath } from '@/shared/paths';
 import { isSignedIn, signOut, useSession } from '@/shared/session';

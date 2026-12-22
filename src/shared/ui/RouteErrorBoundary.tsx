@@ -1,11 +1,12 @@
 import type { FunctionComponent } from 'react';
-import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
+import { isRouteErrorResponse, useRouteError } from 'react-router';
 
 import { logger } from '@/shared/lib/logger';
 import { Button } from '@/shared/ui/button';
 
 /**
- * Router error boundary — `t()` may be unavailable; copy matches I18nInitErrorFallback (English-only).
+ * Router error boundary, the `errorElement` of the root route (the shell failed) and of the pages (the
+ * shell stays). English only: it must render even when the namespace for `t()` did not load.
  */
 export const RouteErrorBoundary: FunctionComponent = () => {
     const error = useRouteError();
@@ -30,7 +31,7 @@ export const RouteErrorBoundary: FunctionComponent = () => {
         <section
             role="alert"
             aria-live="assertive"
-            className="flex min-h-screen flex-col items-center justify-center bg-background p-4 text-foreground"
+            className="flex min-h-[50vh] flex-col items-center justify-center bg-background p-4 text-foreground"
         >
             <div className="max-w-md space-y-4 text-center">
                 <h1 className="text-2xl font-bold">Something went wrong</h1>

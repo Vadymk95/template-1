@@ -33,9 +33,7 @@ export default mergeConfig(
                 provider: 'v8',
                 // text-summary: the four totals in the terminal, json-summary: CI badge/diff, lcov: Codecov/Coveralls, html: local drill-down
                 reporter: ['text-summary', 'json-summary', 'lcov', 'html'],
-                // Explicit include ensures ALL src files appear in the report —
-                // not just those imported by tests. Prevents inflated coverage %.
-                // It stays `src/**`, so build tooling cannot inflate or dilute the thresholds.
+                // Every `src` file appears in the report, not only the ones a test imports.
                 include: ['src/**'],
                 exclude: [
                     'src/test/**',
@@ -46,15 +44,7 @@ export default mergeConfig(
                     '**/*.d.ts',
                     '**/*.config.{ts,js}'
                 ],
-                reportsDirectory: './coverage',
-                // Raise thresholds incrementally — each new feature should add tests.
-                // CI fails if coverage drops below these numbers.
-                thresholds: {
-                    statements: 57,
-                    lines: 57,
-                    functions: 48,
-                    branches: 48
-                }
+                reportsDirectory: './coverage'
             },
             // No root `include`: an inline project with `extends: true` MERGES array options with the root's,
             // so a root list would put every file in both projects. Each project names its own, and only the

@@ -39,13 +39,14 @@ npm run test:e2e     # Playwright, Chromium, against the last build (npm run bui
 npm run verify       # the whole check
 ```
 
-`npm run verify` is: hooks check, types, ESLint, format, unit tests, build, bundle budget, Chromium install, browser tests, `npm audit`. The other scripts are in `package.json`, one line each in `AGENTS.md`. Hooks: lint-staged on commit, commitlint on the message, `verify` on push.
+The other scripts are in `package.json`. Hooks: lint-staged on commit, commitlint on the message, `verify` on push. CI runs `verify`, then `npm run audit`.
 
 ## Configuration
 
 - **`VITE_API_URL`**, the base of your API. Development falls back to `http://localhost:3001/api`; a production build falls back to `/api`, the same origin. Set it when the API lives on another origin; the Content-Security-Policy `connect-src` follows it. Every `VITE_*` value ships to the browser, so it is never a secret. Copy `.env.example` to `.env` for local values.
 - **Languages**: `src/shared/i18n/constants.ts` lists the languages and namespaces; each namespace is a file `public/locales/{lng}/{ns}.json`. Repeat `appName` in every language file you add.
-- **Fonts**: `app.config.ts` `webFontUrls` lists the stylesheets of the web fonts the build self-hosts (Inter now). Empty the list to drop the font, and set the family in `--font-sans` in `src/index.css`.
+- **Fonts**: Inter comes from the `@fontsource-variable/inter` package, imported at the top of `src/index.css`. To change it, swap the package and set the family in `--font-sans` there.
+- **Web Vitals**: none are measured. To measure, add the `web-vitals` package, call its `onLCP`, `onINP` and `onCLS` from `src/main.tsx` and send the result to your analytics; add that origin to `connect-src` in `vite-plugins/security-headers.ts`.
 - **Brand tokens**: `src/index.css`, in `:root` and `.dark`.
 - **Page meta and licence**: the commented `<meta>` tags in `index.html`. The licence is MIT; swap `LICENSE` for a proprietary notice if the app is closed.
 - **Repository layout**: keep the app at the git root. `npm run hooks:check` refuses to run from a subfolder.
@@ -58,7 +59,6 @@ npm run verify       # the whole check
 - **Headers.** `dist/_headers` is read by Netlify and Cloudflare Pages. Other hosts copy the values: `SECURITY_REQUIREMENTS.md`.
 - **Deep links.** The app routes in the browser, so the host must answer an unknown path with `index.html`. `public/_redirects` (`/* /index.html 200`) does that on Netlify; without it, reloading `/login` is a 404.
 - **Cloudflare Pages** needs no rule: with no top-level `404.html` it serves the root `index.html` for unmatched paths ([serving pages](https://developers.cloudflare.com/pages/configuration/serving-pages/)). It ignores the `/* /index.html 200` line in `public/_redirects` with the warning "Infinite loop detected in this rule and has been ignored" ([parser](https://github.com/cloudflare/workers-sdk/blob/main/packages/workers-shared/utils/configuration/parseRedirects.ts)); delete the file to silence it. **Cloudflare Workers static assets** need `assets.not_found_handling` set to `single-page-application` in the Wrangler config ([SPA routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/)).
-- **Brotli.** The build also writes `.br` files next to every script, stylesheet, HTML and JSON file over 1 KB. The host must serve one when the request sends `Accept-Encoding: br`, with `Content-Encoding: br` and the original `Content-Type`. If your host cannot, remove `vite-plugin-compression` from `vite.config.ts`.
 - Set `VITE_API_URL` for the production build when the API is on another origin, and check the deployed response headers on a deep link such as `/login`.
 
 ## What was removed, and where to find it

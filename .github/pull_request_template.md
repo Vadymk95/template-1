@@ -8,10 +8,10 @@
 
 ## How it was verified
 
-<!-- Not "the gate is green" — what did you actually run and observe?
+<!-- Not "the gate is green" - what did you actually run and observe?
      Include the failure you reproduced first, if this is a fix. -->
 
-- [ ] `npm run verify` ran (the pre-push hook runs it) — exit code read without a pipe
+- [ ] `npm run verify` ran (the pre-push hook runs it) - exit code read without a pipe
 - [ ] Rule or path: which test. New script or check: which two failures.
 - [ ] Visual check at 390 / 768 / 1440 in both themes, if any UI changed
 
