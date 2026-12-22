@@ -27,7 +27,7 @@ The price: a new top-level folder that holds class names, or `index.html` the da
 
 ## Held versions
 
-Each hold is an `ignore` in `.github/dependabot.yml`. Lift it, and delete the ignore, in the same commit.
+Each hold is in `.github/dependabot.yml`: an `ignore`, or a group for a pair. Lift it, and delete the ignore, in the same commit.
 
 - **`msw` 2.x.** `@vitest/mocker` peers `msw ^2.4.9` and its browser entry imports `msw/core/http`, which msw 3 removed. An override of the peer would hide a real break. Lift when a vitest release admits msw 3. The migration then needs handlers imported from `msw/http`, `onUnhandledRequest` renamed `onUnhandledFrame`, and `public/mockServiceWorker.js` regenerated with `npx msw init public/ --no-save`.
 - **`typescript` `~6.0.x`.** `typescript-eslint` 8 peers `typescript <6.1.0`, so 6.1 or 7 fails `npm install` and `npm ci` with ERESOLVE. Lift when its peer admits the next version.
@@ -44,7 +44,7 @@ Each hold is an `ignore` in `.github/dependabot.yml`. Lift it, and delete the ig
 
 ## CI: two jobs, no condition
 
-`verify` runs the same `npm run verify` the pre-push hook runs, then `npm run audit` (a full `npm audit`), which is not in `verify`: a push must not wait for the network or fail on somebody else's advisory. `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
+`verify` runs the same `npm run verify` the pre-push hook runs, then `npm run audit` (a full `npm audit`), which is not in `verify`: a push must not wait for the network or fail on somebody else's advisory. It covers development packages too, because they run on the developer's machine and in CI, next to tokens. A development-only advisory can turn CI red; the way out is an update, never a lower level. `secrets` runs gitleaks over the whole history. Neither has an `if`: a skipped job reports success, so a condition on a required check is a hole. Nothing runs on a push to the default branch. A ruleset needs a public repository or a paid plan; on a free private repository the checks are a habit, not a rule.
 
 ## Bundle config: what stays and what went
 
