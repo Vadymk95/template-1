@@ -31,7 +31,7 @@ export const App: FunctionComponent = () => {
                     ref={mainRef}
                     id="main"
                     tabIndex={-1}
-                    className="container mx-auto flex min-h-0 w-full flex-1 items-center justify-center py-12"
+                    className="container mx-auto flex min-h-0 w-full flex-1 items-center justify-center px-4 py-12"
                 >
                     <Suspense fallback={<RouteSkeleton />}>
                         <Outlet />
