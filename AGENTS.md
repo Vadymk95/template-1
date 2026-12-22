@@ -24,7 +24,6 @@ npm run size           # size-limit budgets, needs a build first
 npm run audit          # npm audit, production dependencies, high and critical
 npm run hooks:check    # fails when git would skip the hooks
 npm run prepare        # install the git hooks, once after cloning
-npm run setup          # one-off rename of a fresh copy; deletes itself
 npm run verify         # hooks:check, typecheck, lint, format:check, test, build, size, Chromium, test:e2e, audit
 ```
 
