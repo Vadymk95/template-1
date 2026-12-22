@@ -1,6 +1,7 @@
 // One-off fork setup: npm run setup -- --name my-app --title "My App"
-// Renames the package and the product title, swaps the template's icon for a neutral one, installs the
-// git hooks (`.npmrc` turns install scripts off), then deletes itself. Refuses a dirty tree.
+// Renames the package and the product title, swaps the template's icon for a neutral one, cuts the
+// template's opening from README.md, installs the git hooks (`.npmrc` turns install scripts off), then
+// deletes itself. Refuses a dirty tree.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -9,6 +10,8 @@ import { parseArgs } from 'node:util';
 const OLD_TITLE = 'React Enterprise Foundation';
 const OLD_ICON = 'vite.svg';
 const ICON = 'favicon.svg';
+// README.md holds the template's own opening between these two marks; setup cuts it, marks included.
+const [OPENING_START, OPENING_END] = ['<!-- template:start -->', '<!-- template:end -->'];
 
 const escapeHtml = (text) =>
     text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -47,6 +50,8 @@ const spots = [
         1
     ],
     ['README.md', `# ${OLD_TITLE}\n`, `# ${title}\n`, 1],
+    ['README.md', OPENING_START, OPENING_START, 1],
+    ['README.md', OPENING_END, OPENING_END, 1],
     ['AGENTS.md', `# ${oldName} `, `# ${name} `, 1]
 ];
 for (const [file, from, , count] of spots) {
@@ -54,11 +59,16 @@ for (const [file, from, , count] of spots) {
     if (found !== count)
         fail(`${file} holds ${String(found)} of ${from}, expected ${String(count)}`);
 }
+if (read('README.md').indexOf(OPENING_START) > read('README.md').indexOf(OPENING_END)) {
+    fail('README.md holds the end mark before the start mark');
+}
 for (const [file, from, to] of spots)
     files.set(
         file,
         read(file).replaceAll(from, () => to)
     );
+const [before, rest] = read('README.md').split(OPENING_START);
+files.set('README.md', before + rest.split(OPENING_END)[1].trimStart());
 for (const [file, text] of files) writeFileSync(file, text);
 
 const letter = [...title][0].toUpperCase();

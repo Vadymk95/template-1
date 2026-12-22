@@ -2,7 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 // Row 1: everything dist/index.html loads at first open. Every other chunk: one row, one limit.
 const FIRST_LOAD_LIMIT = '165 KB';
-const CHUNK_LIMIT = '25 KB';
+// A file over 50-100 kB is worth splitting (https://v8.dev/blog/cost-of-javascript-2019); a lower number fires when the bundler regroups shared code.
+const CHUNK_LIMIT = '50 KB';
 
 const html = readFileSync('dist/index.html', 'utf8');
 const firstLoad = [
