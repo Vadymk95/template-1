@@ -47,4 +47,23 @@ describe('ProfilePage', () => {
         expect(await screen.findByText('Profile saved')).toBeInTheDocument();
         expect(displayName).toHaveValue('New Name');
     });
+
+    it('drops the saved message when a later save is refused, and keeps the typed text', async () => {
+        const user = userEvent.setup();
+        renderWithProviders(<ProfilePage />);
+
+        const displayName = await screen.findByLabelText('Display name');
+        await user.clear(displayName);
+        await user.type(displayName, 'new name');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByRole('status')).toHaveTextContent('Profile saved');
+
+        await user.clear(displayName);
+        await user.type(displayName, 'taken');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('That display name is taken');
+        expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        expect(displayName).toHaveValue('taken');
+    });
 });
