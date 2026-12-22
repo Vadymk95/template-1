@@ -91,7 +91,7 @@
     --primary: 221.2 83.2% 53.3%;
     --primary-foreground: 210 40% 98%;
     /* The primary button's hover fill. A token, not `bg-primary/90`: a translucent primary drifts toward
-       the page colour and the label drops under 4.5:1. `scripts/button-contrast.test.mjs` measures it. */
+       the page colour and the label drops under 4.5:1. */
     --primary-hover: 221.2 83.2% 48%;
 
     --secondary: 210 40% 96.1%;

@@ -2,15 +2,13 @@ import { defineConfig, devices } from '@playwright/test';
 
 import { isCrossBrowserEnabled, LAYOUT_SPEC_PATTERN } from './e2e/support/cross-browser';
 
-/** GitHub Actions sets CI. PLAYWRIGHT_USE_PREVIEW=1 matches post-build `vite preview` (e.g. ci:local after `npm run build`). */
+/** GitHub Actions sets CI. `npm run test:e2e` sets PLAYWRIGHT_USE_PREVIEW=1: run it against `vite preview` of the build just made. */
 const usePreview = Boolean(process.env.CI) || process.env.PLAYWRIGHT_USE_PREVIEW === '1';
 const crossBrowser = isCrossBrowserEnabled(process.env);
 /*
- * PORT lets a lane MOVE off a busy port instead of fighting for it: several agent lanes share one
- * machine, and scripts/run-on-free-port.mjs picks the next free port and exports PORT plus a
- * matching PLAYWRIGHT_BASE_URL. Vite reads neither, so the port has to reach the webServer command
- * below as an argument — otherwise the server binds its default while Playwright talks to the free
- * one, and the run measures nothing while looking healthy. Defaults are the previous literals.
+ * PORT moves the run off a busy port. Vite reads neither PORT nor PLAYWRIGHT_BASE_URL, so the port
+ * has to reach the webServer command below as an argument: otherwise the server binds its default
+ * while Playwright talks to the other one, and the run measures nothing while looking healthy.
  */
 const port = Number(process.env.PORT ?? (usePreview ? 4173 : 3000));
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${port}`;

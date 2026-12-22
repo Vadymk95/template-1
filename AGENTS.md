@@ -26,31 +26,14 @@ Production-ready React 19 SPA template. Stack and versions: the table in `.curso
 Five agent commands in `.claude/commands/` (`/onboard` `/feat` `/test` `/review` `/docs`), each mirrored by a thin shim in `.cursor/commands/`: edit the `.claude/` file, never the shim. The tier law is the shared block below; this table is the repo's command list, and a `# [<role>]` at the start of a comment says which role of the law the command plays; the stages each gate script runs: `scripts/gate-tiers.json` (`checks.<name>.chain`).
 
 ```bash
-npm run dev                # Vite dev server
-npm run fix                # [fix command] the one remedy: repo-wide autofix, then format
-npm test                   # vitest run (the gate runs test:coverage)
-npm run verify:iter        # [iterate command] the seconds-long check, run per change
-npm run verify:measure     # [measure command] build + look; `-- e2e/<f>.spec.ts` for one preview-mode spec
-npm run e2e:one -- <spec>  # [single-spec command] one Playwright spec, free port, through the tracer
-npm run test:one -- <file> # [single-test command] one unit test file, through the tracer
-npm run red-first          # do the changed tests fail by assertion on the base source; `-- --base <ref>`; a drill-down, not a gate step
+npm run dev            # Vite dev server
+npm run fix            # eslint --fix, then prettier --write
+npm test               # vitest run
+npm run test:e2e       # Playwright, Chromium, against `vite preview` of the last build
+npm run verify         # THE check: hooks, types, ESLint, format, tests, build, bundle budget, browser tests, audit. Pre-push and CI run it
 npx --no-install eslint <path> # lint one path from the repo root; npm exec --prefix keeps the caller's cwd
-npm run probe -- <route> [widths] [--signed-in] [--theme=dark] # [probe command] render, screenshot per width, print measured quantities
-npm run verify:push        # [push command] what pre-push runs; phase-aware (gate-tiers.json)
-npm run verify             # [gate command] THE gate: every offline check; the push/CI chain, not a desk tool
-npm run verify:ci          # [CI gate command] what a Dependabot pull request runs in CI; the push runs it inside the whole gate (alias: ci:local)
-npm run verify:full        # the whole gate: the CI gate command plus the dev smoke; the push runs it from phase 1 with every engine on (`GATE_PHASE=full git push` at phase 0), not a desk command
-npm run smoke:dev          # the content-stress fixture alone, against `vite dev`
-npm run test:e2e:prod      # Playwright against `vite preview` (same mode as the gate)
-npm run bench:verify       # [bench command] the gate step by step with timings; `-- --run <script>` runs a script's steps as the push does
-npm run trace:report       # [trace report command] findings from .gate-trace.log, then the last 20 pushes
-npm run docs:check         # [docs-drift command] docs drift (paths against the files git lists, line pointers, scripts, versions, command table, dead docs, the DECISIONS shape, the gate chain view, its strict flags and any retelling or composition of it); inside verify, weekly CI adds --weekly
-npm run test:mutation      # StrykerJS strength gate: weekly mutation.yml, NOT in verify
-npm run test:mutation:changed # survivors on the lines this change touches; a local drill-down, no CI job; `-- --pick` lists them
-# What the law leaves to this table (one line each, no role tag):
-# worker cap: vitest `--maxWorkers=2`; Playwright `--workers=2`
-# re-run after a red push: name the failed spec files; Playwright's `--last-failed` also re-runs the tests a capped run never reached, so use it only on a red that finished under the cap; vitest has no such record
-# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`; the gate trace log: `.gate-trace.log` (gitignored)
+# The other scripts (build preview typecheck lint format:check test:watch test:coverage size audit hooks:check prepare setup): see package.json
+# directory option for a lane that does not `cd`: `npm run --prefix <dir> <script>`
 ```
 
 <!-- shared-harness:begin -->

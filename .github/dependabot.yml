@@ -19,18 +19,18 @@ updates:
           # size-limit and @size-limit/* peer each other exactly; an update that splits them fails ERESOLVE, minor or major.
           size-limit:
               patterns: ['size-limit', '@size-limit/*']
+          # vitest and @vitest/* peer each other exactly, like the size-limit pair.
+          vitest:
+              patterns: ['vitest', '@vitest/*']
           minor-and-patch:
               update-types: ['minor', 'patch']
-              # The size-limit pair must never be split across groups; the group above owns it.
-              exclude-patterns: ['size-limit', '@size-limit/*']
-      # Every ignore here is a version hold. The reason, the event that lifts it and the evidence live in
-      # scripts/version-holds.json, and scripts/check-version-holds.mjs (in `verify`) fails when they disagree.
-      # An ignore that outlives its reason silently withholds security patches: lift it with the hold.
+              # The size-limit and vitest packages must never be split across groups; the groups above own them.
+              exclude-patterns: ['size-limit', '@size-limit/*', 'vitest', '@vitest/*']
+      # Every ignore is a version hold: lift it when its reason is gone, or it withholds security patches.
+      # msw 3 breaks @vitest/mocker. typescript stays inside
+      # typescript-eslint's peer range. eslint and @eslint/js stay inside the peers of eslint-plugin-react and
+      # eslint-plugin-jsx-a11y. @types/node follows engines.node.
       ignore:
-          - dependency-name: vitest
-            versions: ['>=5']
-          - dependency-name: '@vitest/coverage-v8'
-            versions: ['>=5']
           - dependency-name: msw
             versions: ['>=3']
           - dependency-name: typescript

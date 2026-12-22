@@ -1,0 +1,83 @@
+// One-off fork setup: npm run setup -- --name my-app --title "My App"
+// Renames the package and the product title, swaps the template's icon for a neutral one, installs the
+// git hooks (`.npmrc` turns install scripts off), then deletes itself. Refuses a dirty tree.
+import { execFileSync } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+
+// The one place that knows where the template states its name and title.
+const OLD_TITLE = 'React Enterprise Foundation';
+const OLD_ICON = 'vite.svg';
+const ICON = 'favicon.svg';
+
+const escapeHtml = (text) =>
+    text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+const fail = (message) => {
+    console.error(`setup: ${message}`);
+    process.exit(1);
+};
+
+const { values } = parseArgs({
+    options: { name: { type: 'string' }, title: { type: 'string' } },
+    strict: true
+});
+const { name, title } = values;
+if (!name || !title) fail('usage: npm run setup -- --name my-app --title "My App"');
+if (!/^[a-z0-9][a-z0-9._~-]*$/.test(name)) fail(`"${name}" is not a valid package name`);
+if (/\p{Cc}/u.test(title)) fail('the title has control characters');
+if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim() !== '') {
+    fail('the working tree is not clean: commit or stash first');
+}
+
+// Read everything and check every spot first, so a template that drifted is refused before anything is written.
+const files = new Map();
+const read = (file) => files.get(file) ?? files.set(file, readFileSync(file, 'utf8')).get(file);
+const oldName = JSON.parse(read('package.json')).name;
+const nameKey = (value) => `"name": ${JSON.stringify(value)}`;
+// [file, text now, text after, how many times it must appear]
+const spots = [
+    ['package.json', nameKey(oldName), nameKey(name), 1],
+    ['package-lock.json', nameKey(oldName), nameKey(name), 2],
+    ['index.html', `<title>${OLD_TITLE}</title>`, `<title>${escapeHtml(title)}</title>`, 1],
+    ['index.html', `href="/${OLD_ICON}"`, `href="/${ICON}"`, 1],
+    [
+        'public/locales/en/common.json',
+        `"appName": "${OLD_TITLE}"`,
+        `"appName": ${JSON.stringify(title)}`,
+        1
+    ],
+    [
+        'e2e/smoke.spec.ts',
+        `toHaveTitle(/${OLD_TITLE}/)`,
+        `toHaveTitle(/${escapeRegExp(title)}/)`,
+        1
+    ],
+    ['README.md', `# ${OLD_TITLE}\n`, `# ${title}\n`, 1],
+    ['AGENTS.md', `# ${oldName} `, `# ${name} `, 1],
+    ['.cursor/brain/PROJECT_CONTEXT.md', `# ${oldName} `, `# ${name} `, 1]
+];
+for (const [file, from, , count] of spots) {
+    const found = read(file).split(from).length - 1;
+    if (found !== count)
+        fail(`${file} holds ${String(found)} of ${from}, expected ${String(count)}`);
+}
+for (const [file, from, to] of spots)
+    files.set(
+        file,
+        read(file).replaceAll(from, () => to)
+    );
+for (const [file, text] of files) writeFileSync(file, text);
+
+const letter = [...title][0].toUpperCase();
+writeFileSync(
+    `public/${ICON}`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#334155"/><text x="16" y="23" font-family="sans-serif" font-size="20" font-weight="700" text-anchor="middle" fill="#fff">${escapeHtml(letter)}</text></svg>\n`
+);
+rmSync(`public/${OLD_ICON}`);
+
+execFileSync('npm', ['run', 'prepare'], { stdio: 'inherit' });
+
+writeFileSync('package.json', read('package.json').replace(/\n {8}"setup": "[^"]*",/, ''));
+rmSync(import.meta.filename);
+console.log(`setup done: ${name} / ${title}. Review with git diff, then commit.`);

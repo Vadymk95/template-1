@@ -53,20 +53,13 @@ npm install && npm run prepare && npm run dev
 
 ## 🧬 Make it yours (fork checklist)
 
-After cloning and `npm run prepare`, run one command from the repository root. It reads and writes files only: no install, no network, no `gh`, and git history is never touched.
+After cloning, run one command from the repository root:
 
 ```bash
-npm run fork:init -- --name my-app --title "My App" [--holder "My Company Ltd"] [--private] [--dry-run]
+npm install && npm run setup -- --name my-app --title "My App"
 ```
 
-It refuses on a dirty working tree, on an invalid package name, an empty title or an unknown option, and on a second run (it writes `.template-origin.json`, and that file's presence is the refusal). A successful run also removes the command from your fork (the script, its test, the `package.json` entry and this description of it, leaving the list below) so your gate does not carry a test of a one-time tool; `docs:check` judges that final tree, and if it is red the command stays whole. What it does:
-
-- **Identity** — the `package.json` name and both root entries of `package-lock.json`; the `index.html` `<title>`, the `appName` copy in `public/locales/en/common.json`, the `toHaveTitle` expectation in `e2e/smoke.spec.ts` and the heading of this file; the title lines of `AGENTS.md` and `.cursor/brain/PROJECT_CONTEXT.md`; the `LICENSE` copyright holder when `--holder` is given.
-- **Version start** — the version restarts at `0.1.0` in `package.json` and the lock file; `CHANGELOG.md` restarts empty.
-- **Origin record** — `.template-origin.json` names the template, its version and its commit.
-- **Decision history** — `.cursor/brain/DECISIONS.md` starts with its header, an empty index and a pointer at the template's version; the `§` pointers into the old entries in other docs become quoted entry names, which `docs:check` does not pin. The script runs `docs:check` at the end and exits 1 if it is red.
-- **`--private`** — for a private repository without a code-scanning licence: the `codeql` job in `.github/workflows/security.yml` leaves; the ruleset names no CodeQL check, so it stays as it is. Sources: [Where the security workflow works](#where-the-security-workflow-works).
-- **What is left** — printed at the end, in order, with the exact `gh` commands: enable Actions, the `gate-change` label, one pull request, then the ruleset ([why in this order](#what-your-fork-does-not-inherit)), and the settings that are only switches.
+It renames the package (manifest and both lock file roots) and the product title wherever the template states it, swaps the template's icon for a neutral one-letter icon, installs the git hooks (`npm run prepare`; install scripts are off in `.npmrc`), then deletes itself. It refuses a dirty working tree.
 
 What it does not do, and you decide:
 
@@ -223,45 +216,24 @@ VITE_ENABLE_MSW=false
 
 ### Available Scripts
 
-| Command                            | Description                                                                                |
-| ---------------------------------- | ------------------------------------------------------------------------------------------ |
-| `npm run dev`                      | Start Vite dev server (port 3000)                                                          |
-| `npm run build`                    | Type-checked production build (Oxc + Brotli)                                               |
-| `npm run preview`                  | Serve production build locally                                                             |
-| `npm run typecheck`                | Runs `tsc -b` (no emit)                                                                    |
-| `npm run typecheck:force`          | Runs `tsc -b --force` (no emit): re-checks every project, ignoring incremental state       |
-| `npm run lint`                     | Run ESLint                                                                                 |
-| `npm run lint:oxlint`              | Fast Oxc-based lint pass (pre-ESLint)                                                      |
-| `npm run format`                   | Format codebase with Prettier                                                              |
-| `npm run format:check`             | Check code formatting                                                                      |
-| `npm test`                         | Run unit tests (Vitest)                                                                    |
-| `npm run test:watch`               | Run tests in watch mode                                                                    |
-| `npm run test:coverage`            | Run tests with coverage report                                                             |
-| `npm run test:e2e`                 | Playwright E2E (vite dev locally unless preview)                                           |
-| `npm run test:e2e:prod`            | Playwright against `vite preview` (verify gate)                                            |
-| `npm run test:e2e:ui`              | Playwright UI mode                                                                         |
-| `npm run fix`                      | The one remedy: repo-wide autofix, then format                                             |
-| `npm run verify`                   | **The gate** — every offline check (see below)                                             |
-| `npm run verify:ci`                | What a Dependabot pull request runs in CI; the push runs it inside the whole gate          |
-| `npm run ci:local`                 | Alias of `verify:ci`                                                                       |
-| `npm run verify:iter`              | Iteration tier: the seconds-long check, git hooks checked first; run per change            |
-| `npm run verify:measure`           | MEASURE moment: builds first, then looks (`-- e2e/<f>.spec.ts` for one spec)               |
-| `npm run verify:full`              | The whole gate; the push runs it from phase 1 and in a fork (`GATE_PHASE=full` forces it)  |
-| `npm run smoke:dev`                | The content-stress fixture alone, against `vite dev`                                       |
-| `npm run e2e:one -- <spec>`        | One Playwright spec, FREE port, through the tracer                                         |
-| `npm run probe -- <route>`         | LOOK: render, screenshot per width, measure; `--signed-in`, `--theme=dark`                 |
-| `npm run test:one -- <file>`       | One unit test file, through the tracer (not around it)                                     |
-| `npm run trace:report`             | Findings from `.gate-trace.log`: moments, budgets, worktrees                               |
-| `npm run docs:check`               | Mechanical doc drift: paths, scripts, sentinels, versions, dead docs, agent-memory imports |
-| `npm run audit:gate`               | Fail-closed dependency audit with a self-expiring allowlist                                |
-| `npm run lock:age`                 | Fails a lockfile version younger than `min-release-age` unless allowed (reason + expiry)   |
-| `npm run gate:integrity`           | Lists gate files and suppressions this branch changes vs the default branch (CI: PR base)  |
-| `npm run bench:verify`             | Timings per gate step; `-- --run <script>` runs a script's steps as the push does          |
-| `npm run test:mutation`            | StrykerJS mutation score (test strength) — weekly CI job                                   |
-| `npm run test:mutation:changed`    | Surviving mutants on the lines this change touched (local; `-- --pick` lists them)         |
-| `npm run size:check`               | Per-chunk brotli budgets from `.size-limit.json`                                           |
-| `npm run verify:web-vitals-chunks` | Post-build `dist` checks: the standard web-vitals chunk split and the Latin font preload   |
-| `npm run build:analyze`            | Bundle visualizer (`ANALYZE=true`)                                                         |
+| Command                 | Description                                                    |
+| ----------------------- | -------------------------------------------------------------- |
+| `npm run dev`           | Start Vite dev server (port 3000)                              |
+| `npm run build`         | Production build                                               |
+| `npm run preview`       | Serve the production build locally                             |
+| `npm run typecheck`     | `tsc -b` (no emit)                                             |
+| `npm run lint`          | ESLint, zero warnings                                          |
+| `npm run format:check`  | Check formatting with Prettier                                 |
+| `npm run fix`           | Autofix with ESLint, then format with Prettier                 |
+| `npm run test`          | Unit tests (`vitest run`)                                      |
+| `npm run test:watch`    | Unit tests in watch mode                                       |
+| `npm run test:coverage` | Unit tests with coverage thresholds                            |
+| `npm run test:e2e`      | Playwright, Chromium, against `vite preview` of the last build |
+| `npm run size`          | Brotli budgets from `.size-limit.json` (needs a build)         |
+| `npm run audit`         | `npm audit` for production dependencies, high and critical     |
+| `npm run hooks:check`   | Fails when git would skip the hooks                            |
+| `npm run verify`        | **The check**: the whole chain, at push and in CI              |
+| `npm run prepare`       | Install the git hooks (once after cloning)                     |
 
 ### The gate
 

@@ -9,21 +9,30 @@ if [ -s "$NVM_DIR/nvm.sh" ]; then
     set -e
 fi
 
-# verify:push is PHASE-AWARE (scripts/verify-push.mjs reads scripts/gate-tiers.json):
-# phase 0 (the template repository itself) runs verify:scaffold:push and loudly SKIPS the stages
-# that need a build; phase 1, or a fork (.template-origin.json), runs the whole gate
-# (the CI gate chain, the dev smoke, every browser engine). CI runs only a build for a
-# pull request, and that chain for a Dependabot one. The harness tests live in gatelaw, so no
-# push leaves a test out.
-# Pushing implies network, so the network-bound checks run in both phases.
-# The stages of each chain are listed in scripts/gate-tiers.json (checks.<name>.chain).
-# GATE_PHASE=full runs every stage for one push; Prettier still reads .prettiercache. The run that
-# skips nothing: rm -f .prettiercache && GATE_PHASE=full git push
-echo "→ verify:push (phase-aware gate — see scripts/gate-tiers.json)"
-npm run verify:push || {
-    echo "❌ verify:push failed. Fix before push."
-    echo "   Lint or formatting: npm run fix && git add -u"
-    echo "   Playwright browsers are installed by scripts/ensure-playwright.mjs"
-    echo "   Port 4173 busy? The gate clears its own stray; a foreign server means: move that lane."
+# Git lists the refs being pushed on stdin; read them before verify can consume it.
+refs=$(cat)
+
+npm run verify || {
+    echo "❌ verify failed. Fix before push. Lint or formatting: npm run fix && git add -u"
     exit 1
 }
+
+# Secrets: scan the commits being pushed. CI scans the whole history either way.
+if ! command -v gitleaks > /dev/null 2>&1; then
+    echo "gitleaks is not installed: secrets are checked in CI only."
+    exit 0
+fi
+while read -r _ local_sha _ remote_sha; do
+    # An all-zero sha is a deleted ref (local) or a new branch (remote).
+    case "$local_sha" in *[!0]*) ;; *) continue ;; esac
+    case "$remote_sha" in
+        *[!0]*) range="$remote_sha..$local_sha" ;;
+        *) range="$local_sha --not --remotes" ;;
+    esac
+    gitleaks git --redact --log-opts="$range" || {
+        echo "❌ gitleaks found a secret in the commits being pushed."
+        exit 1
+    }
+done << EOF
+$refs
+EOF

@@ -11,12 +11,8 @@ playwright-report
 blob-report
 package-lock.json
 *.tsbuildinfo
-.eslintcache
 *.log
 logs
-
-# Stryker sandboxes: a crashed mutation run leaves one behind, and the gate must not lint a copy of the repo
-.stryker-tmp/
 
 # A release tool wrote this file until 2026-12-17, in its own markdown dialect (`*` bullets, no blank
 # line after the heading), and is gone. Prettier prefers `-`, so format:check rejected it on the first
