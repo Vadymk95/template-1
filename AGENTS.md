@@ -47,7 +47,7 @@ Pure computation that decides money, dates, access or a status is a utility with
 - This file changes when a folder or a command changes, and when a failure repeats (see Recorded failures).
 - `.cursor/brain/DECISIONS.md` gets an entry only when the next reader would otherwise undo the choice: at most 30 lines, with a link to the evidence. A superseded entry is deleted, not archived.
 - The usual case is no document change.
-- Add a rule here when an agent or a person makes the same mistake twice: one line tied to the failure. Keep this file at 200 lines or fewer.
+- Add a rule here when an agent or a person makes the same mistake twice: one line tied to the failure. Keep this file at 170 lines or fewer.
 
 ## Samples to copy
 
@@ -71,7 +71,7 @@ Pure computation that decides money, dates, access or a status is a utility with
 
 ## Held packages
 
-`msw` 2.x, `typescript` `~6.0`, `eslint` and `@eslint/js` 10.x, `@types/node` 24.x, and the pairs `vitest` with `@vitest/*` and `size-limit` with `@size-limit/*`. Each is an `ignore` in `.github/dependabot.yml`: lift it, and delete the ignore, in the same commit that its reason goes away. Keep the `$eslint` overrides, never `--legacy-peer-deps`. The reasons are in `.cursor/brain/DECISIONS.md`.
+`msw` 2.x, `typescript` `~6.0`, `eslint` and `@eslint/js` 10.x, `@types/node` 24.x, and the pairs `vitest` with `@vitest/*` and `size-limit` with `@size-limit/*`. Each is held in `.github/dependabot.yml` (an `ignore`, or `groups` for the pairs): lift it in the same commit that its reason goes away. Keep the `$eslint` overrides, never `--legacy-peer-deps`. The reasons are in `.cursor/brain/DECISIONS.md`.
 
 ## Bans for agents
 

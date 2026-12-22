@@ -31,7 +31,7 @@ export default mergeConfig(
             mockReset: true,
             coverage: {
                 provider: 'v8',
-                // text-summary: the four totals in the terminal, json-summary: CI badge/diff, lcov: Codecov/Coveralls, html: local drill-down
+                // text-summary: the four totals in the terminal, json-summary and lcov: machine-readable files for tools, html: local drill-down
                 reporter: ['text-summary', 'json-summary', 'lcov', 'html'],
                 // Every `src` file appears in the report, not only the ones a test imports.
                 include: ['src/**'],

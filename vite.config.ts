@@ -26,7 +26,7 @@ const removeMswPlugin = (): Plugin => ({
 
 // `treeshake.moduleSideEffects` below is false, so the bundler drops a module nothing imports a binding
 // from. `src/shared/lib/zod.ts` switches zod's JIT off before re-exporting `z`: its body has to run.
-// The option stays: without it zod lands in the first load (132 KB to 153 KB brotli, measured).
+// The option stays: without it zod lands in the first load (sizes in `.cursor/brain/DECISIONS.md`).
 const ZOD_MODULE = /[\\/]src[\\/]shared[\\/]lib[\\/]zod\.ts$/;
 const hasSideEffects = (id: string): boolean => ZOD_MODULE.test(id);
 
