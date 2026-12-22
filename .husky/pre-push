@@ -12,6 +12,12 @@ fi
 # Git lists the refs being pushed on stdin; read them before verify can consume it.
 refs=$(cat)
 
+# GitHub Actions need paid minutes on a private repository, so the audit of what ships is not left to CI.
+npm audit --omit=dev || {
+    echo "❌ npm audit found a high hole in a package that ships. Fix before push: npm audit fix"
+    exit 1
+}
+
 npm run verify || {
     echo "❌ verify failed. Fix before push. Lint or formatting: npm run fix && git add -u"
     exit 1
