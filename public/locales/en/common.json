@@ -1,25 +1,11 @@
 {
     "skipToMain": "Skip to main content",
     "appName": "React Enterprise Foundation",
-    "button": {
-        "submit": "Submit",
-        "cancel": "Cancel",
-        "save": "Save",
-        "delete": "Delete",
-        "edit": "Edit",
-        "close": "Close",
-        "back": "Back",
-        "next": "Next",
-        "previous": "Previous"
-    },
     "loading": "Loading...",
-    "error": {
-        "generic": "Something went wrong"
-    },
-    "success": "Success",
     "navigation": {
+        "label": "Main",
         "home": "Home",
-        "dashboard": "Dashboard"
+        "profile": "Profile"
     },
     "theme": {
         "label": "Theme",

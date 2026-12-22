@@ -30,20 +30,19 @@ import '../src/index.css';
 
 /** Files the app is built from: what they use MUST ship, or an exclusion has swallowed real code. */
 const APP_SOURCES = [
-    { file: 'src/App.tsx', label: 'app-root' },
-    { file: 'src/components/ui/button.tsx', label: 'components-ui' },
-    // Dev-only at runtime, but inside the scanned folder: the dev server needs its utilities.
-    { file: 'src/pages/DevPlayground/DevPlayground.tsx', label: 'dev-playground' },
+    { file: 'src/app/App.tsx', label: 'app-root' },
+    { file: 'src/shared/ui/button.tsx', label: 'shared-ui' },
+    { file: 'src/pages/ProfilePage.tsx', label: 'pages' },
     // `test` in a name is not a test file: only the `.test.` and `.spec.` suffixes are out.
-    { file: 'src/components/testimonial.tsx', label: 'test-in-name' }
+    { file: 'src/shared/ui/testimonial.tsx', label: 'test-in-name' }
 ];
 
 /** Files no page renders from: a class only they mention MUST NOT ship. */
 const NON_APP_FILES = [
-    { file: 'src/App.test.tsx', label: 'unit-test' },
-    { file: 'src/components/ui/button.spec.tsx', label: 'spec-file' },
+    { file: 'src/app/router.test.tsx', label: 'unit-test' },
+    { file: 'src/shared/ui/button.spec.tsx', label: 'spec-file' },
     { file: 'src/test/setup.ts', label: 'test-helpers' },
-    { file: 'e2e/home.spec.ts', label: 'e2e-dir' },
+    { file: 'e2e/smoke.spec.ts', label: 'e2e-dir' },
     { file: 'scripts/gate-tool.mjs', label: 'scripts-dir' },
     { file: 'vite.config.ts', label: 'root-config' },
     { file: 'README.md', label: 'markdown' },

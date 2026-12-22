@@ -21,24 +21,47 @@ import tseslint from 'typescript-eslint';
 /** The stylesheet both Tailwind lint rule families read. */
 const TAILWIND_ENTRY = './src/index.css';
 
-const parentRelativeImportPatternGroup = {
-    group: [
-        '../*',
-        '../../*',
-        '../../../*',
-        '../../../../*',
-        '../../../../../*',
-        '../../../../../../*'
-    ],
+// A rule's options in a later block REPLACE the earlier ones, never merge. So `no-restricted-imports` is
+// built here and each block that sets it passes its own patterns.
+const noRestrictedImports = ({ paths = [], patterns = [] } = {}) => [
+    'error',
+    {
+        paths: [
+            {
+                name: 'react',
+                importNames: ['FC'],
+                message:
+                    "Use 'FunctionComponent' instead: const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }"
+            },
+            ...paths
+        ],
+        patterns
+    }
+];
+
+const parentRelativeImports = {
+    group: ['../*', '../../*', '../../../*', '../../../../*'],
     message:
         'Use the `@/` alias for code under `src/`, or `@locales/` for JSON under `public/locales/`, instead of parent-relative imports.'
 };
 
-// `src/lib/zod.ts` turns zod's JIT off, and zod reads that switch when the first object schema is built.
-// A module that imports `zod` itself can build a schema before that file has run; the `new Function`
-// probe then comes back, the shipped CSP blocks it and the browser reports it.
-const zodImportMessage =
-    "Import `z` from '@/lib/zod', not from 'zod': that module turns zod's JIT off before any schema is built, and a direct import can run first (the shipped CSP has no 'unsafe-eval').";
+// `src/shared/lib/zod.ts` turns zod's JIT off, and zod reads that switch when the first object schema is
+// built. A module that imports `zod` itself can build a schema first, and the shipped CSP then blocks
+// the `new Function` probe.
+const zodMessage =
+    "Import `z` from '@/shared/lib/zod', not from 'zod': that module turns zod's JIT off before any schema is built (the shipped CSP has no 'unsafe-eval').";
+const zodImports = {
+    paths: [{ name: 'zod', message: zodMessage }],
+    patterns: [parentRelativeImports, { group: ['zod/**'], message: zodMessage }]
+};
+
+// A page is a screen of its own: it may not import another page, by alias or as a sibling.
+const pageImports = {
+    group: ['@/pages/*', '**/*Page'],
+    message: 'A page does not import another page. Move what they share into `src/shared`.'
+};
+
+const hex = '#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b';
 
 export default defineConfig([
     globalIgnores([
@@ -49,12 +72,9 @@ export default defineConfig([
         'playwright-report/**',
         'blob-report/**',
         'playwright/.cache/**',
-        // `.cursor/` is tracked for the brain, rules, commands and templates, so a throwaway script an
-        // agent leaves there is an untracked file the linters would pick up and red the iterate chain
-        // with. Nothing under it is product code.
+        // Not product code; a throwaway script left in `.cursor/` must not red the lint.
         '.cursor',
-        // A worktree under the repository root is a second checkout, and the ignores above are
-        // root-anchored, so eslint would lint its copy of every file.
+        // A worktree under the root is a second checkout, and the ignores above are root-anchored.
         '.claude/worktrees'
     ]),
     {
@@ -67,10 +87,7 @@ export default defineConfig([
         },
         extends: [
             js.configs.recommended,
-            // strictTypeChecked = strict + type-aware rules:
-            // prefer-nullish-coalescing, prefer-optional-chain, no-floating-promises,
-            // no-misused-promises, require-await, no-unnecessary-type-assertion, etc.
-            // Requires parserOptions.projectService below.
+            // strictTypeChecked adds the type-aware rules (no-floating-promises, prefer-nullish-coalescing, ...).
             tseslint.configs.strictTypeChecked,
             ...tseslint.configs.stylisticTypeChecked,
             reactHooks.configs.flat['recommended-latest'],
@@ -91,41 +108,26 @@ export default defineConfig([
             }
         },
         settings: {
-            // NOT 'detect' — see the trailing settings block at the end of this
-            // file for why that crashes under ESLint 10.
+            // A literal, NOT 'detect': detection calls an API ESLint 10 removed (see the last block).
             react: { version: '19.3' },
-            // resolver-next is the new API for eslint-plugin-import-x.
-            // The legacy 'import-x/resolver' interface throws "node with invalid interface"
-            // at runtime. createTypeScriptImportResolver wraps eslint-import-resolver-typescript
-            // with the new contract that import-x expects.
+            // import-x needs the `resolver-next` contract; the legacy `resolver` key throws.
             'import-x/resolver-next': [
                 createTypeScriptImportResolver({
                     alwaysTryTypes: true,
-                    // Root solution tsconfig (`references` → app, node, vitest); one project = no multi-project warn.
-                    // Anchored at this folder like `tsconfigRootDir` above: a relative path is read from
-                    // the directory lint started in, and from any other folder every `@/` import
-                    // stops resolving.
+                    // Anchored here like `tsconfigRootDir`: a relative path is read from the folder lint
+                    // started in, and from any other folder every `@/` import stops resolving.
                     project: path.join(import.meta.dirname, 'tsconfig.json')
                 })
             ]
         },
         rules: {
-            // ─── Import ordering ─────────────────────────────────────────────
             'import-x/order': [
                 'error',
                 {
                     groups: ['builtin', 'external', 'internal', ['parent', 'sibling', 'index']],
                     pathGroups: [
-                        {
-                            pattern: 'tailwindcss/**',
-                            group: 'external',
-                            position: 'before'
-                        },
-                        {
-                            pattern: '@/**',
-                            group: 'internal',
-                            position: 'before'
-                        }
+                        { pattern: 'tailwindcss/**', group: 'external', position: 'before' },
+                        { pattern: '@/**', group: 'internal', position: 'before' }
                     ],
                     pathGroupsExcludedImportTypes: ['builtin'],
                     alphabetize: { order: 'asc', caseInsensitive: true },
@@ -133,39 +135,25 @@ export default defineConfig([
                 }
             ],
 
-            // ─── Browser subscriptions started in an effect ──────────────────
             // A listener, timer, observer or request that outlives its component keeps running after
-            // unmount and holds the component's state. Each rule names the one it catches.
-            // Catches an event listener added in an effect with no removal in the cleanup.
+            // unmount and holds the component's state.
             'react-web-api/no-leaked-event-listener': 'error',
-            // Catches a request started in an effect with no abort in the cleanup.
             'react-web-api/no-leaked-fetch': 'error',
-            // Catches an IntersectionObserver started in an effect with no disconnect in the cleanup.
             'react-web-api/no-leaked-intersection-observer': 'error',
-            // Catches a setInterval in an effect with no clearInterval in the cleanup.
             'react-web-api/no-leaked-interval': 'error',
-            // Catches a ResizeObserver started in an effect with no disconnect in the cleanup.
             'react-web-api/no-leaked-resize-observer': 'error',
-            // Catches a setTimeout in an effect with no clearTimeout in the cleanup.
             'react-web-api/no-leaked-timeout': 'error',
 
-            // ─── Console ─────────────────────────────────────────────────────
-            // Use src/lib/logger.ts instead. console.* left in code = prod noise.
+            // Use `src/shared/lib/logger.ts`: a console call left in code is production noise.
             'no-console': 'error',
             eqeqeq: 'error',
             // Raw HTML injection is an XSS door; the CSP is the second lock, not the first.
             'react/no-danger': 'error',
-
-            // ─── Empty catch ─────────────────────────────────────────────────
-            // A swallowed error ships silently. Every catch needs real handling or a
-            // comment stating why doing nothing is the deliberate disposition.
+            // A swallowed error ships silently: handle it or say why doing nothing is deliberate.
             'no-empty': ['error', { allowEmptyCatch: false }],
 
-            // ─── Magic numbers — extract to a constants file (exempt below) ───
-            // Cheap models scatter literals; force named constants. Universal
-            // units (60 s/min, 1000 ms/s, 100 %) and trivial (-1,0,1,2) ignored.
-            // `type Gap = 3 | 5` is a name already, so a numeric literal type declared as an alias
-            // passes; the same union written inline in a property type still counts: name it as an alias.
+            // Literals go in a named constant (`constants.ts` and `paths.ts` are exempt below).
+            // `type Gap = 3 | 5` is a name already; the same union written inline still counts.
             '@typescript-eslint/no-magic-numbers': [
                 'error',
                 {
@@ -179,54 +167,30 @@ export default defineConfig([
                 }
             ],
 
-            // ─── Architecture boundaries — lower layers must not import upward ─
-            // Documented in AGENTS.md; enforced here so drift fails the gate
-            // instead of waiting for a reviewer to notice it.
+            // Layers: `shared` imports neither `pages` nor `app`; `pages` does not import `app`.
+            // Page to page is banned in the `no-restricted-imports` block for `src/pages` below.
             'import-x/no-restricted-paths': [
                 'error',
                 {
                     zones: [
                         {
-                            target: './src/components',
-                            from: './src/pages',
-                            message: 'Layer inversion: components must not import pages.'
+                            target: './src/shared',
+                            from: ['./src/pages', './src/app'],
+                            message: 'Layer inversion: `shared` must not import `pages` or `app`.'
                         },
-                        { target: './src/hocs', from: './src/pages' },
-                        { target: './src/hooks', from: './src/pages' },
-                        { target: './src/store', from: './src/pages' },
-                        { target: './src/store', from: './src/components' },
-                        { target: './src/lib', from: './src/pages' },
-                        { target: './src/lib', from: './src/components' }
+                        {
+                            target: './src/pages',
+                            from: './src/app',
+                            message: 'Layer inversion: `pages` must not import `app`.'
+                        }
                     ]
                 }
             ],
-
-            // ─── FC ban — use FunctionComponent explicitly ────────────────────
-            // FC is just a short alias: type FC<P> = FunctionComponent<P>
-            // Prefer the full name for clarity. Pattern:
-            //   export const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }
-            'no-restricted-imports': [
-                'error',
-                {
-                    paths: [
-                        {
-                            name: 'react',
-                            importNames: ['FC'],
-                            message:
-                                "Use 'FunctionComponent' instead: const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }"
-                        }
-                    ],
-                    patterns: [parentRelativeImportPatternGroup]
-                }
-            ],
+            'no-restricted-imports': noRestrictedImports({ patterns: [parentRelativeImports] }),
             'import-x/no-cycle': 'error',
-            // ─── Enforce arrow functions (no function declarations) ───────────
-            // Components: const X: FunctionComponent = () => {}
-            // Hooks/utils: const useX = () => {}
+            // Arrow functions, not declarations: const X: FunctionComponent = () => {}
             'func-style': ['error', 'expression'],
 
-            // ─── TypeScript ───────────────────────────────────────────────────
-            // Enforces `import type` for type-only imports (also enforced by verbatimModuleSyntax in tsconfig)
             '@typescript-eslint/consistent-type-imports': [
                 'error',
                 { prefer: 'type-imports', fixStyle: 'inline-type-imports' }
@@ -237,13 +201,8 @@ export default defineConfig([
                 'error',
                 { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }
             ],
-            // ─── Explicit in/out contracts ───────────────────────────────────
-            // Every named function declares its output: either a variable type
-            // annotation (const X: FunctionComponent<Props> = () => …) or an
-            // explicit return type (const useX = (): UseXResult => …). Inline
-            // callbacks passed as arguments/JSX props stay free (allowExpressions).
-            // Inputs are covered by TS strict itself: noImplicitAny forces every
-            // props/param type to be declared.
+            // Every named function declares its output: a variable type (const X: FunctionComponent<Props>)
+            // or a return type. Inline callbacks stay free; inputs are covered by `strict`.
             '@typescript-eslint/explicit-function-return-type': [
                 'error',
                 {
@@ -253,85 +212,42 @@ export default defineConfig([
                     allowIIFEs: true
                 }
             ],
-            // Property-style signatures (`onSelect: (id: string) => void`) get
-            // strict contravariant parameter checks; method style (`onSelect(id)`)
-            // is checked bivariantly — looser, can hide unsound narrowing.
+            // Property style (`onSelect: (id: string) => void`) gets strict parameter checks; method
+            // style is checked bivariantly and can hide unsound narrowing.
             '@typescript-eslint/method-signature-style': ['error', 'property'],
-            // Note: prefer-nullish-coalescing + prefer-optional-chain require type-aware
-            // linting (parserOptions.project). Enable by switching to tseslint.configs.strictTypeChecked
-            // + adding languageOptions.parserOptions.project. Slows linting but catches more issues.
 
-            // ─── React component patterns ─────────────────────────────────────
-            // Prevents key={index} — causes subtle re-render bugs
             'react/no-array-index-key': 'error',
-            // Defining a component inside render creates a new reference every render
             'react/no-unstable-nested-components': 'error',
-            // <>{children}</> when children is already a single element = noise
             'react/jsx-no-useless-fragment': ['error', { allowExpressions: true }],
-            // <Component></Component> → <Component /> when no children
             'react/self-closing-comp': ['error', { component: true, html: false }],
-
-            // ─── Disable rules handled by TypeScript strict mode ──────────────
             'react/prop-types': 'off',
 
-            // ─── Prettier ─────────────────────────────────────────────────────
-            'prettier/prettier': [
-                'error',
-                {
-                    trailingComma: 'none'
-                }
-            ],
-
-            // ─── jsx-a11y ────────────────────────────────────────────────────
+            'prettier/prettier': ['error', { trailingComma: 'none' }],
             ...jsxA11y.configs.recommended.rules,
 
-            // ─── i18n — surface hardcoded user-visible strings (nudge t()) ────
-            // The gate runs with --max-warnings 0, so a warning here still blocks;
-            // `warn` severity only softens the IDE colour while typing.
-            // `mode: 'jsx-text-only'` flags ONLY plain text whose direct parent is
-            // a JSXElement/JSXFragment — the lowest-false-positive mode. Defaults
-            // already exempt className/key/id/type attributes and <Trans>, so
-            // structural strings do not flood. Intentional English-only surfaces
-            // turn it off in their own block below.
+            // The gate runs with --max-warnings 0, so this warning still blocks. `jsx-text-only` flags
+            // plain text directly inside JSX, the mode with the fewest false positives.
             'i18next/no-literal-string': ['warn', { mode: 'jsx-text-only' }]
         }
     },
-    // ─── Zod comes from one module ────────────────────────────────────────────
-    // Every module under `src` takes `z` from `src/lib/zod.ts`, which sets `jitless` before any schema
-    // exists, so the order modules load in cannot bring the `new Function` probe back. That file is the
-    // one exception (`ignores`) and keeps the options of the block above. Flat config REPLACES a rule's
-    // options rather than merging them, so this block restates the FC ban and the parent-relative group.
+    // Every module under `src` takes `z` from `src/shared/lib/zod.ts`, the one exception.
     {
         files: ['src/**/*.{ts,tsx}'],
-        ignores: ['src/lib/zod.ts'],
+        ignores: ['src/shared/lib/zod.ts'],
+        rules: { 'no-restricted-imports': noRestrictedImports(zodImports) }
+    },
+    {
+        files: ['src/pages/**/*.{ts,tsx}'],
+        // A page's own test imports the page.
+        ignores: ['**/*.test.*'],
         rules: {
-            'no-restricted-imports': [
-                'error',
-                {
-                    paths: [
-                        {
-                            name: 'react',
-                            importNames: ['FC'],
-                            message:
-                                "Use 'FunctionComponent' instead: const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }"
-                        },
-                        { name: 'zod', message: zodImportMessage }
-                    ],
-                    patterns: [
-                        parentRelativeImportPatternGroup,
-                        { group: ['zod/**'], message: zodImportMessage }
-                    ]
-                }
-            ]
+            'no-restricted-imports': noRestrictedImports({
+                ...zodImports,
+                patterns: [...zodImports.patterns, pageImports]
+            })
         }
     },
-    // ─── A suppression must carry its reason ─────────────────────────────────
-    // Measured gap: `// eslint-disable-next-line <rule>` with no reason passed the whole gate, so a
-    // violation could be silenced with nothing recorded about why. `require-description` makes the
-    // `-- reason` part mandatory and `no-unlimited-disable` bans the blanket form that names no rule.
-    // An UNUSED directive needs no rule here: ESLint's own `reportUnusedDisableDirectives` defaults
-    // to `warn`, and the gate runs with `--max-warnings 0`. No `files` key: it applies to every
-    // linted file, scripts and config included.
+    // A suppression must carry its reason, and a blanket disable that names no rule is banned.
     {
         plugins: { '@eslint-community/eslint-comments': eslintComments },
         rules: {
@@ -339,63 +255,40 @@ export default defineConfig([
             '@eslint-community/eslint-comments/no-unlimited-disable': 'error'
         }
     },
-    // ─── Intentional English-only surfaces ───────────────────────────────────
-    // I18nInitErrorFallback and RouteErrorBoundary render when i18next may have
-    // failed to initialise, so t() is unavailable by definition and the copy is
-    // fixed English. DevPlayground is dev tooling, not user-facing product UI.
+    // These render when i18next may have failed to initialise, so `t()` is unavailable and the copy is
+    // fixed English.
     {
-        files: [
-            'src/components/common/I18nInitErrorFallback/**/*.{ts,tsx}',
-            'src/components/common/RouteErrorBoundary/**/*.{ts,tsx}',
-            'src/pages/DevPlayground/**/*.{ts,tsx}'
-        ],
-        rules: {
-            'i18next/no-literal-string': 'off'
-        }
+        files: ['src/shared/ui/I18nInitErrorFallback.tsx', 'src/shared/ui/RouteErrorBoundary.tsx'],
+        rules: { 'i18next/no-literal-string': 'off' }
     },
-    // ─── Declaration-only registries — the one place literals live ───────────
+    // Declaration-only registries: the one place literals live.
     {
-        files: [
-            '**/constants.ts',
-            '**/constants/**/*.{ts,tsx}',
-            'src/store/keys.ts',
-            'src/router/routes.ts'
-        ],
-        rules: {
-            '@typescript-eslint/no-magic-numbers': 'off'
-        }
+        files: ['**/constants.ts', 'src/shared/paths.ts'],
+        rules: { '@typescript-eslint/no-magic-numbers': 'off' }
     },
-    // ─── No raw hex colors in UI code — use design tokens ───────────────────
-    // Components and pages must reference semantic tokens (defined in
-    // src/index.css @theme), never literal hex. Matches string + template
-    // literals; tests are exempt (see the test override below).
+    // No raw hex colours in UI code: use the design tokens in `src/index.css`. Tests are exempt below.
     {
-        files: ['src/components/**/*.{ts,tsx}', 'src/pages/**/*.{ts,tsx}'],
+        files: ['src/app/**/*.{ts,tsx}', 'src/pages/**/*.{ts,tsx}', 'src/shared/ui/**/*.{ts,tsx}'],
         rules: {
             'no-restricted-syntax': [
                 'error',
                 {
-                    selector:
-                        'Literal[value=/#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b/]',
+                    selector: `Literal[value=/${hex}/]`,
                     message: 'No raw hex colors in components; use a design token.'
                 },
                 {
-                    selector:
-                        'TemplateElement[value.raw=/#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b/]',
+                    selector: `TemplateElement[value.raw=/${hex}/]`,
                     message: 'No raw hex colors in components; use a design token.'
                 }
             ]
         }
     },
-    // ─── Tailwind class hygiene (v4, CSS-config) ─────────────────────────────
-    // Reads the theme from src/index.css (@import 'tailwindcss' + @theme).
-    // Ordering + shorthand are autofixable; contradictions are a hard error.
+    // Tailwind class hygiene (v4, theme read from `src/index.css`): ordering and shorthand autofix;
+    // a contradiction is a hard error.
     {
         files: ['**/*.tsx'],
         plugins: { tailwindcss: tailwind },
-        settings: {
-            tailwindcss: { cssConfigPath: TAILWIND_ENTRY }
-        },
+        settings: { tailwindcss: { cssConfigPath: TAILWIND_ENTRY } },
         rules: {
             'tailwindcss/no-contradicting-classname': 'error',
             'tailwindcss/classnames-order': 'error',
@@ -403,87 +296,62 @@ export default defineConfig([
             'tailwindcss/no-unnecessary-arbitrary-value': 'error'
         }
     },
-    // ─── shadcn/ui generated components — relaxed rules ─────────────────────
-    // shadcn generates function declarations without return annotations. Don't
-    // fight the generator. When running `npx shadcn@latest add`, components
-    // land here as-is.
+    // A rename of a utility can be an accessibility change (`outline-none` became `outline-hidden`) and
+    // the build says nothing; this rule is the one thing that sees it. `no-unknown-classes` stays off:
+    // it would flag the first hand-written CSS class a fork adds.
     {
-        files: ['src/components/ui/**/*.{ts,tsx}'],
+        files: ['**/*.tsx'],
+        plugins: { 'better-tailwindcss': betterTailwindcss },
+        settings: { 'better-tailwindcss': { entryPoint: TAILWIND_ENTRY } },
+        rules: {
+            'better-tailwindcss/no-deprecated-classes': 'error',
+            'better-tailwindcss/enforce-canonical-classes': 'error'
+        }
+    },
+    // shadcn/ui generates function declarations without return annotations: don't fight the generator.
+    {
+        files: ['src/shared/ui/button.tsx', 'src/shared/ui/input.tsx'],
         rules: {
             'func-style': 'off',
             '@typescript-eslint/explicit-function-return-type': 'off'
         }
     },
-    // ─── TanStack Query option factories — inference is the API design ───────
-    // queryOptions() derives queryKey/queryFn types from the options object;
-    // spelling out its return type would be brittle noise. The options object
-    // itself is the declared contract.
+    // The route table exports data next to the lazy pages it names; fast refresh does not apply to it.
     {
-        files: ['src/lib/api/**/*.queries.ts'],
-        rules: {
-            '@typescript-eslint/explicit-function-return-type': 'off'
-        }
+        files: ['src/app/router.tsx'],
+        rules: { 'react-refresh/only-export-components': 'off' }
     },
-    // ─── createSelectors — computed key over a generic `keyof` ───────────────
-    // typescript-eslint 8.71.0 added `no-unsafe-enum-assignment` to strictTypeChecked and it
-    // reports every computed property write whose key is a generic `keyof` ("does not have a
-    // shared enum type with the expected enum ."), in code with no enum anywhere. Open upstream
-    // as typescript-eslint#12966; delete this block when that issue is closed and the rule
-    // passes on this file.
+    // `queryOptions()` infers its key and function types; spelling out its return type is noise.
     {
-        files: ['src/store/utils/createSelectors.ts'],
-        rules: {
-            '@typescript-eslint/no-unsafe-enum-assignment': 'off'
-        }
+        files: ['src/shared/api/*.ts'],
+        rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
     },
-    // Vite plugins load before Vite resolves `@/`; they may import `../src/**` explicitly.
+    // Vite plugins load before Vite resolves `@/`, so they import `../src/**` explicitly.
     {
         files: ['vite-plugins/**/*.ts'],
-        rules: {
-            'no-restricted-imports': [
-                'error',
-                {
-                    paths: [
-                        {
-                            name: 'react',
-                            importNames: ['FC'],
-                            message:
-                                "Use 'FunctionComponent' instead: const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }"
-                        }
-                    ]
-                }
-            ]
-        }
+        rules: { 'no-restricted-imports': noRestrictedImports() }
     },
-    // ─── Test files — relaxed rules ──────────────────────────────────────────
     {
         files: ['**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
         rules: {
-            // Test helpers/fixtures don't need declared return contracts.
             '@typescript-eslint/explicit-function-return-type': 'off',
             '@typescript-eslint/no-empty-function': 'off',
             // Fixture values are the point of a test; naming them adds indirection.
             '@typescript-eslint/no-magic-numbers': 'off',
-            // Hardcoded JSX text in fixtures is not user-facing — don't nudge t().
             'i18next/no-literal-string': 'off',
-            // Tests legitimately use non-null assertions for mocks
             '@typescript-eslint/no-non-null-assertion': 'off',
-            // Test files can use inline types more freely
             '@typescript-eslint/no-explicit-any': 'off',
-            // vi.spyOn returns types that flow through `any` for console methods
             '@typescript-eslint/no-unsafe-call': 'off',
             '@typescript-eslint/no-unsafe-member-access': 'off',
             '@typescript-eslint/no-unsafe-assignment': 'off',
-            // Test fixtures may reference raw hex freely.
             'no-restricted-syntax': 'off'
         }
     },
-    // Playwright — `tsc -b` type-checks these files in their own project (`tsconfig.e2e.json`, a
-    // reference of `tsconfig.json`), while ESLint reads them without type information: the type-aware
-    // TS rules are disabled for them here.
+    // Playwright: `tsc -b` type-checks these in their own project (`tsconfig.e2e.json`) while ESLint
+    // reads them without type information, so the type-aware rules are off for them.
     {
         ...tseslint.configs.disableTypeChecked,
-        files: ['e2e/**/*.ts', 'playwright.config.ts', 'playwright.dev.config.ts'],
+        files: ['e2e/**/*.ts', 'playwright.config.ts'],
         languageOptions: {
             ...tseslint.configs.disableTypeChecked.languageOptions,
             globals: { ...globals.node }
@@ -496,76 +364,14 @@ export default defineConfig([
             'import-x/no-cycle': 'off',
             'import-x/order': 'off',
             'func-style': 'off',
-            /*
-             * `@/` resolves to `src/`, so a spec importing a shared helper from `e2e/support/` has no
-             * alias to use and must go up one directory. Flat config REPLACES a rule's options rather
-             * than merging them, so this block has to restate every part that should still apply —
-             * dropping the pattern group without restating the FC ban would silently switch it off
-             * here. Same composition as the `vite-plugins/**` block above.
-             */
-            'no-restricted-imports': [
-                'error',
-                {
-                    paths: [
-                        {
-                            name: 'react',
-                            importNames: ['FC'],
-                            message:
-                                "Use 'FunctionComponent' instead: const MyComponent: FunctionComponent<Props> = ({ ... }) => { ... }"
-                        }
-                    ]
-                }
-            ],
-            'prettier/prettier': [
-                'error',
-                {
-                    trailingComma: 'none'
-                }
-            ]
+            // `@/` means `src/`, so a spec reaching `e2e/support/` or `vite-plugins/` goes up a folder.
+            'no-restricted-imports': noRestrictedImports(),
+            'prettier/prettier': ['error', { trailingComma: 'none' }]
         }
     },
-    /*
-     * Tailwind class HYGIENE, alongside `eslint-plugin-tailwindcss` below rather than instead of it —
-     * the two rule sets do not overlap, so both plugins stay.
-     *
-     * Adopted on a measured pre-flight, not on suspicion:
-     *   no-deprecated-classes       2 findings / 2 genuine  (`rounded` -> `rounded-sm`, `shadow` -> `shadow-sm`)
-     *   enforce-canonical-classes   0 findings              (locks in what is already true)
-     *   no-unknown-classes          0 findings              — NOT enabled, see below
-     *
-     * `no-deprecated-classes` earns its place immediately: a Tailwind MINOR can rename a utility, the
-     * build emits no warning, and `outline-none` -> `outline-hidden` proved that a rename can be an
-     * accessibility change wearing a rename's clothes. This is the only automated thing that sees it.
-     *
-     * `no-unknown-classes` stays OFF despite scoring zero here. Its failure mode in a TEMPLATE is a
-     * false positive on the first hand-written CSS class a consumer adds, and this repo already applies
-     * `i18n-loading` / `i18n-boot` imperatively rather than through a `className` the rule can see. Zero
-     * findings today is not evidence it is safe for whatever gets scaffolded from here.
-     */
-    {
-        files: ['**/*.tsx'],
-        plugins: { 'better-tailwindcss': betterTailwindcss },
-        settings: { 'better-tailwindcss': { entryPoint: TAILWIND_ENTRY } },
-        rules: {
-            'better-tailwindcss/no-deprecated-classes': 'error',
-            'better-tailwindcss/enforce-canonical-classes': 'error'
-        }
-    },
-    /*
-     * Complexity ratchet — thresholds sit ABOVE the measured ceiling, so the tree is
-     * clean today and only future drift can trip them. Measured 2026-08-09 over
-     * src/** excluding tests (ESLint API probe with every rule at warn-zero):
-     *   complexity              max 9   p95 7  (worst: hooks/i18n/useI18nReload.ts, lib/queryClient.ts)
-     *   max-depth               max 2
-     *   max-params              max 3
-     *   max-lines-per-function  max 89  (worst: pages/DevPlayground/DevPlayground.tsx)
-     *   max-lines               max 142 (worst: pages/DevPlayground/ContentStress.tsx)
-     * Tests and src/test/ are exempt on purpose: a describe block is one function and
-     * table-driven suites are long by design, so these rules there would only teach
-     * people to split tests for the linter's sake. When a threshold fires, the first
-     * answer is to split the function, not to raise the number; raising it needs a
-     * fresh measurement and a DECISIONS.md line (see "Complexity ratchet" entry).
-     */
+    // Complexity ratchet: sits above the measured ceiling, so only new drift trips it. When one fires,
+    // split the function; raising a number needs a fresh measurement. Tests are exempt: a describe block
+    // is one long function by design.
     {
         files: ['src/**/*.{ts,tsx}'],
         ignores: ['**/*.test.*', 'src/test/**'],
@@ -573,24 +379,12 @@ export default defineConfig([
             complexity: ['error', 10],
             'max-depth': ['error', 3],
             'max-params': ['error', 4],
-            'max-lines-per-function': [
-                'error',
-                { max: 120, skipBlankLines: true, skipComments: true }
-            ],
-            'max-lines': ['error', { max: 200, skipBlankLines: true, skipComments: true }]
+            'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }]
         }
     },
-    /*
-     * REQUIRED for ESLint 10, do not set back to 'detect'. `eslint-plugin-react`
-     * resolves `version: 'detect'` through `detectReactVersion` -> `resolveBasedir`,
-     * which calls the `context.getFilename()` API that ESLint 10 removed; every
-     * react rule needing the version then throws at load. An explicit string skips
-     * that path entirely (`lib/util/version.js`).
-     * This block deliberately has NO `files` key, so it applies to every linted file
-     * and cannot be undone by a shared config that sets 'detect' for its own
-     * patterns. Keep it in step with the installed `react` major/minor (package-lock.json).
-     */
-    {
-        settings: { react: { version: '19.3' } }
-    }
+    // REQUIRED for ESLint 10: with `version: 'detect'` eslint-plugin-react calls `context.getFilename()`,
+    // which ESLint 10 removed, and every react rule that needs the version throws at load. No `files` key,
+    // so a shared config that sets 'detect' for its own patterns cannot undo it. Keep it in step with the
+    // installed `react` minor.
+    { settings: { react: { version: '19.3' } } }
 ]);

@@ -2,6 +2,5 @@ import { setupServer } from 'msw/node';
 
 import { handlers } from './handlers';
 
-// Single MSW server instance shared across all test files.
-// Lifecycle (start/reset/stop) is wired in src/test/setup.ts.
+// One MSW server for every test file; `setup.ts` starts and stops it.
 export const server = setupServer(...handlers);
