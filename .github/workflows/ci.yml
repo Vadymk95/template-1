@@ -1,14 +1,10 @@
 name: CI
 
 # Pull requests into the default branch only: there is no `push` trigger, so a merge starts no run of its
-# own; the checks ran on the pull request that carried it.
-#
-# The lean profile (one person with agents, a Free plan with a monthly minute allowance): the full gate runs
-# on the author's machine in the pre-push hook (`scripts/verify-push.mjs`), so a pull request pays here for
-# what only a clean machine can prove, in ONE short job: a production build from a clean checkout, its
-# bundle budget, and the secret scan over every commit. A Dependabot pull request never passes a push, so it
-# runs the full `verify:ci` chain in the second job instead, and `build` stays out of its way (that chain
-# builds, and scans the one lock file change).
+# own. Two jobs, both required by .github/ruleset.json, neither with an `if`: a skipped job reports
+# success, so a condition on a required check is a hole.
+#   verify:  the same `npm run verify` the pre-push hook runs, plus a full audit.
+#   secrets: gitleaks over the whole history.
 
 on:
     pull_request:
@@ -23,15 +19,55 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    build:
-        # A skipped job reports success, so on a required check an `if` is a hole: this one and the one on
-        # `verify` are the exception, exact opposites of each other, and `scripts/ci-workflow.test.mjs`
-        # pins both. A Dependabot pull request is judged by `verify` below, which builds and scans.
-        if: github.event.pull_request.user.login != 'dependabot[bot]'
+    verify:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        env:
+            # Git hooks are a developer-machine install; `npm run hooks:check` skips itself when CI is set.
+            HUSKY: '0'
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - name: Use Node.js 24.x
+              uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+              with:
+                  node-version: 24.x
+                  cache: 'npm'
+
+            # `24.x` can resolve to a release whose bundled npm is older than 11.14, and that npm drops
+            # cross-platform optional binaries (npm/cli#4828, #9249), so `npm ci` fails on a lock file made
+            # on macOS. `^11.14.0` keeps npm@latest from jumping a major.
+            - name: Upgrade npm to ^11.14
+              run: npm install -g npm@^11.14.0
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            # The system libraries Chromium needs; `verify` then finds the browser installed.
+            - name: Install Chromium with its system dependencies
+              run: npx --no-install playwright install --with-deps chromium
+
+            - name: Verify
+              run: npm run verify
+
+            # `npm run verify` audits production dependencies only; the full tree is audited here.
+            - name: Audit all dependencies
+              run: npm audit
+
+            - name: Upload Playwright report on failure
+              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: failure()
+              with:
+                  name: playwright-report
+                  path: playwright-report/
+                  retention-days: 7
+
+    secrets:
         runs-on: ubuntu-latest
         timeout-minutes: 10
-        env:
-            HUSKY: '0'
 
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,47 +76,10 @@ jobs:
                   fetch-depth: 0
                   persist-credentials: false
 
-            - name: Use Node.js 24.x
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24.x
-                  cache: 'npm'
-
-            # `24.x` names no single release: with the default `check-latest: false`
-            # setup-node takes the 24.x cached on the runner image, else the newest
-            # one from actions/node-versions. The bundled npm depends on the release:
-            # 24.15.0 has npm 11.12.1, 24.16.0 and 24.17.0 have 11.13.0, and 24.18.0
-            # (npm 11.16.0) is the first 24.x with npm >= 11.14.0. npm 11.12.1
-            # regressed peerOptional handling (npm/cli#9249, 2026-04-17) — peerOptional
-            # deps marked extraneous and removed. Combined with the long-standing
-            # cross-platform optional-binaries bug (npm/cli#4828) this means lock files
-            # generated on macOS arm64 fail Linux CI with EUSAGE "Missing:
-            # <pkg>-linux-x64-gnu from lock file" for native bindings (lightningcss,
-            # @unrs/resolver-binding). Both issues are fully restored in npm 11.14.0
-            # (2026-05-06) via arborist 9.5.0. The step is a floor for a runner that
-            # resolves `24.x` to an older release; it can be deleted once every
-            # setup-node range in this file starts at 24.18.0. Pin to ^11.14.0
-            # explicitly — npm@latest would track future majors that may regress again.
-            - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
-              run: npm install -g npm@^11.14.0
-
-            - name: Install dependencies
-              run: npm ci --ignore-scripts
-
-            - name: Build
-              run: npm run build
-
-            # The bundle budget (`.size-limit.json`) reads the build just made: the one gate stage the
-            # clean machine repeats, because a budget proven on a dirty tree proves less.
-            - name: Bundle budget
-              run: npm run size:check
-
             - name: Install gitleaks
-              # The official release tarball, held to a pinned SHA-256 before anything is
-              # extracted: a tag can be retargeted, a checksum cannot. Only the binary is
-              # extracted. To bump gitleaks, change both env values here and in security.yml
-              # together: the SHA-256 is the `linux_x64` line of that release's
-              # `gitleaks_<version>_checksums.txt`.
+              # The official release tarball, held to a pinned SHA-256 before anything is extracted: a tag
+              # can be retargeted, a checksum cannot. To bump gitleaks, change both env values together; the
+              # SHA-256 is the `linux_x64` line of that release's `gitleaks_<version>_checksums.txt`.
               shell: bash
               env:
                   GITLEAKS_VERSION: 8.30.1
@@ -91,73 +90,8 @@ jobs:
                   tar --extract --gzip --file "${RUNNER_TEMP}/gitleaks.tar.gz" --directory "${RUNNER_TEMP}" gitleaks
 
             - name: Run gitleaks
-              # No `--log-opts`: every commit of the checkout. A finding exits 1 and fails
-              # the job; the secret itself is redacted in the log.
+              # No `--log-opts`: every commit of the checkout. A finding exits 1 and fails the job; the
+              # secret itself is redacted in the log.
               shell: bash
               run: |
                   "${RUNNER_TEMP}/gitleaks" git --redact --verbose --exit-code 1
-
-    # The full chain, for a Dependabot pull request only. The author comes from the event payload, not
-    # `github.actor`: a push to the branch by someone else must not turn it into a human's pull request.
-    # A skipped job reports success, so the required check of the same name is met on every other one.
-    verify:
-        if: github.event.pull_request.user.login == 'dependabot[bot]'
-        runs-on: ubuntu-latest
-        timeout-minutes: 25
-        env:
-            HUSKY: '0'
-
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  # Depth 2: the lock-age check and the sibling-test range check compare with
-                  # HEAD~1, and a private fork's persist-credentials: false means it cannot fetch the parent itself.
-                  fetch-depth: 2
-                  persist-credentials: false
-
-            - name: Use Node.js 24.x
-              uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-              with:
-                  node-version: 24.x
-                  cache: 'npm'
-
-            # Same floor as in `build` (the reason is written there).
-            - name: Upgrade npm to ^11.14 (cross-platform optional binaries fix)
-              run: npm install -g npm@^11.14.0
-
-            - name: Install dependencies
-              run: npm ci --ignore-scripts
-
-            # Keyed on the installed @playwright/test, which `npm ci` just took from the lock file, and not on
-            # the lock file itself: this job runs only for Dependabot pull requests and each one changes the
-            # lock file, so a lock-file key would never hit. The package's own manifest changes only with
-            # its version, so the key moves on a Playwright bump, and scripts/ensure-playwright.mjs (inside
-            # the gate) reinstalls the builds that version needs. Needs the install step above it.
-            - name: Cache Playwright browsers
-              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: ~/.cache/ms-playwright
-                  key: playwright-${{ runner.os }}-${{ hashFiles('node_modules/@playwright/test/package.json') }}
-
-            # ONE step on purpose. `verify:ci` is the chain the pre-push hook runs inside the whole gate
-            # (from phase 1), and the `verify` inside it is a strict superset of every check this job
-            # could list separately. Adding a check HERE instead of to the script is exactly what makes
-            # a green local gate stop predicting a green CI — if it belongs in CI, it belongs in the script.
-            - name: Verify (the CI gate chain, stages in scripts/gate-tiers.json)
-              run: npm run verify:ci
-
-            - name: Upload coverage report
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: always()
-              with:
-                  name: coverage-report
-                  path: coverage/
-                  retention-days: 14
-
-            - name: Upload Playwright report on failure
-              uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-              if: failure()
-              with:
-                  name: playwright-report
-                  path: playwright-report/
-                  retention-days: 7

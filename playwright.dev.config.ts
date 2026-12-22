@@ -11,8 +11,7 @@ import { isCrossBrowserEnabled, LAYOUT_SPEC_PATTERN } from './e2e/support/cross-
  * public route.
  *
  * Why it is not inside `verify`: it needs a second server on its own port, and `verify` already builds
- * and runs a production e2e pass. It runs as its own CI job instead, so it is mandatory on every PR and
- * cannot be forgotten, and `npm run verify:full` chains it locally.
+ * and runs a production e2e pass. Run it by hand: `npx playwright test --config playwright.dev.config.ts`.
  *
  * `playwright.config.ts` must keep `dev/**` in its `testIgnore`, or the production project collects
  * these specs and runs them against `vite preview`, where the fixture route 404s — a run that passes
@@ -35,9 +34,8 @@ export default defineConfig({
     retries: isCI ? 2 : 0,
     // Same rule as playwright.config.ts: a pass on retry is still a red run in CI.
     failOnFlakyTests: isCI,
-    // Same rule and value as playwright.config.ts (DECISIONS.md "Playwright `maxFailures: 10`"): CI runs
-    // this suite as its own job, and without a cap every failing test waits out its own timeout. The
-    // desk run stays uncapped.
+    // Same rule and value as playwright.config.ts: without a cap every failing test waits out its own
+    // timeout in CI. The desk run stays uncapped.
     maxFailures: isCI ? 10 : undefined,
     reporter: [['html', { open: 'never' }], ['list']],
     timeout: 60_000,

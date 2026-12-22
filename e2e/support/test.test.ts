@@ -6,9 +6,8 @@
 // level, because `csp-guard.test.ts` covers the matching and not the wiring, and every violation
 // on the first page is still caught.
 //
-// The fixture is read as a syntax tree, the way `scripts/preview-only-specs.test.mjs` reads the
-// specs: no browser, and a comment that names `page.addInitScript` while explaining the rule is
-// not code.
+// The fixture is read as a syntax tree: no browser, and a comment that names `page.addInitScript`
+// while explaining the rule is not code.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

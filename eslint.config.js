@@ -8,7 +8,6 @@ import betterTailwindcss from 'eslint-plugin-better-tailwindcss';
 import i18next from 'eslint-plugin-i18next';
 import pluginImport from 'eslint-plugin-import-x';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
-import oxlintPlugin from 'eslint-plugin-oxlint';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 import pluginReact from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
@@ -19,10 +18,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-import { cssFingerprint } from './scripts/css-fingerprint.mjs';
-import hookLocation from './scripts/eslint-hook-location.mjs';
-
-/** The stylesheet both Tailwind lint rule families read (their settings and the cache fingerprint below). */
+/** The stylesheet both Tailwind lint rule families read. */
 const TAILWIND_ENTRY = './src/index.css';
 
 const parentRelativeImportPatternGroup = {
@@ -44,16 +40,9 @@ const parentRelativeImportPatternGroup = {
 const zodImportMessage =
     "Import `z` from '@/lib/zod', not from 'zod': that module turns zod's JIT off before any schema is built, and a direct import can run first (the shipped CSP has no 'unsafe-eval').";
 
-// The folders an exported hook may live in, relative to this file: hooks by domain, a page's own
-// hook, a hook beside its component, the hook of a store. This list is the `ignores` of the rule
-// block below, and the rule prints it in its message.
-const HOOK_HOMES = ['src/hooks/**', 'src/pages/*/**', 'src/components/**', 'src/store/*/**'];
-
 export default defineConfig([
     globalIgnores([
         'dist',
-        // A crashed Stryker run leaves its sandbox behind; the gate must never lint a copy of the repo.
-        '.stryker-tmp/**',
         'coverage',
         'public/mockServiceWorker.js',
         'test-results/**',
@@ -64,24 +53,10 @@ export default defineConfig([
         // agent leaves there is an untracked file the linters would pick up and red the iterate chain
         // with. Nothing under it is product code.
         '.cursor',
-        // An agent worktree created under the repository root is a full SECOND CHECKOUT, and every
-        // ignore above is root-anchored, so its copies walk straight past them. Same class as the
-        // `.stryker-tmp` line - the gate must never lint a copy of the repo - and measured with a
-        // probe file on 2026-09-13: without this line eslint linted the copy as if it were ours.
-        // The rule stays that agent worktrees belong OUTSIDE the repository; this line is what
-        // makes the gate independent of anyone remembering it.
+        // A worktree under the repository root is a second checkout, and the ignores above are
+        // root-anchored, so eslint would lint its copy of every file.
         '.claude/worktrees'
     ]),
-    // ─── oxlint — disable ESLint rules that oxlint already covers ────────────
-    // Contract: oxlint owns JS/ES basics (no-console, eqeqeq, prefer-const, no-unused-vars,
-    // core react/* rules) — it runs first in CI and in lint-staged and is ~100x faster.
-    // ESLint then owns TS-aware rules (typescript-eslint strict + stylistic), React refresh,
-    // import-x ordering/cycles, jsx-a11y, and prettier integration.
-    // `flat/all` disables every rule here that oxlint already enforces, eliminating the
-    // double-authority problem. Must come BEFORE the main block so our custom rule overrides
-    // (e.g. `no-console: 'error'` below) take precedence when we re-enable a shared rule
-    // with a stricter severity for ESLint-only run contexts.
-    oxlintPlugin.configs['flat/all'],
     {
         files: ['**/*.{ts,tsx}'],
         plugins: {
@@ -177,6 +152,9 @@ export default defineConfig([
             // ─── Console ─────────────────────────────────────────────────────
             // Use src/lib/logger.ts instead. console.* left in code = prod noise.
             'no-console': 'error',
+            eqeqeq: 'error',
+            // Raw HTML injection is an XSS door; the CSP is the second lock, not the first.
+            'react/no-danger': 'error',
 
             // ─── Empty catch ─────────────────────────────────────────────────
             // A swallowed error ships silently. Every catch needs real handling or a
@@ -347,16 +325,6 @@ export default defineConfig([
             ]
         }
     },
-    // ─── Hooks are exported from the folders that hold hooks ──────────────────
-    // The rule reads exports (`scripts/eslint-hook-location.mjs`); where a hook may live is the one
-    // list above, used here as `ignores`, so ESLint resolves it from this folder whatever directory
-    // lint starts in. Tests and `src/test/` are exempt, as in the complexity ratchet below.
-    {
-        files: ['src/**/*.{ts,tsx}'],
-        ignores: [...HOOK_HOMES, '**/*.test.*', 'src/test/**'],
-        plugins: { local: hookLocation },
-        rules: { 'local/hook-location': ['error', { homes: HOOK_HOMES }] }
-    },
     // ─── A suppression must carry its reason ─────────────────────────────────
     // Measured gap: `// eslint-disable-next-line <rule>` with no reason passed the whole gate, so a
     // violation could be silenced with nothing recorded about why. `require-description` makes the
@@ -417,22 +385,6 @@ export default defineConfig([
                     message: 'No raw hex colors in components; use a design token.'
                 }
             ]
-        }
-    },
-    // Both Tailwind rule families below read the stylesheet on their own, and ESLint's cache keys on the
-    // linted file and the resolved config, never on a file a rule opens itself: after a token or utility
-    // change a cached run replays the verdicts of the old stylesheet (gatelaw's
-    // `scripts/lint-config.test.mjs` reproduces it against ESLint itself). `settings` is part of that
-    // key, so a fingerprint of the stylesheet, the local files it imports and the installed version of
-    // each package it imports re-lints exactly the files these rules cover. How the hash is built:
-    // `scripts/css-fingerprint.mjs`.
-    {
-        files: ['**/*.tsx'],
-        settings: {
-            tailwindCssFingerprint: cssFingerprint({
-                root: import.meta.dirname,
-                entry: TAILWIND_ENTRY
-            })
         }
     },
     // ─── Tailwind class hygiene (v4, CSS-config) ─────────────────────────────

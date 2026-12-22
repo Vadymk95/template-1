@@ -11,17 +11,12 @@ node_modules
 dist
 dist-ssr
 coverage
-# Stryker mutation testing (the incremental report is a local/CI cache, not a source)
-.stryker-tmp
-reports
 # Playwright
 /test-results/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
 *.local
-.eslintcache
-.prettiercache
 *.tsbuildinfo
 # TypeScript incremental state: one build-info file per tsconfig project, kept outside node_modules
 .tsbuild/
@@ -61,15 +56,3 @@ reports
 !.claude/settings.json
 .claude/settings.local.json
 .claude/worktrees/
-
-# The gate's cost baseline, calibrated from THIS machine's own runs. Never committed, for the same
-# reason the trace log is not: what the gate costs is a property of the hardware, not of the
-# project, and a number measured on one machine is a ceiling a fork may be unable to meet. A fresh
-# clone has neither file and calibrates itself. See scripts/docs-check.mjs § budgetReport.
-/.gate-budget.json
-
-.gate-trace.log
-# Each step of a gate run writes its full output here; the terminal gets one line per green step
-/.gate-logs/
-
-.probe/
