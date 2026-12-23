@@ -6,7 +6,7 @@ This file is the only rule file. `CLAUDE.md` points here. Code is ground truth: 
 
 ## Commands
 
-`npm run verify` is the one check: the pre-push hook and CI both run it (the scripts it chains are in `package.json`). `npm run audit` is not part of it: CI runs it as its own step.
+`npm run verify` is the one check: the pre-push hook and CI both run it (the scripts it chains are in `package.json`). `npm run audit` is not part of it: CI runs it as its own step, and the push hook audits the packages that ship.
 
 - Lint one path: `npx --no-install eslint <path>`. Run a script from another folder: `npm --prefix <dir> run <script>`.
 - `npm run test:e2e` runs Chromium against `vite preview` of the last build, so `npm run build` comes first. `npm run size` needs a build too.
